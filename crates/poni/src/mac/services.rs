@@ -2,9 +2,9 @@
 //! macOS's own now playing, or Music and Spotify themselves), lyrics, the add-ons (Japanese readings, and Prayer times'
 //! location and adzan), power, volume, system stats, the System page's
 //! readings, the clipboard, Shelf tiles, Phone drop, full-screen apps,
-//! start at login and the AI tab's keychain reads (one file each), plus a
+//! start at login (one file each), plus a
 //! few direct calls (the accent colour, opening and revealing files,
-//! sounds). Oyenza sign-in is the Windows app's worker, shared as is.
+//! sounds).
 
 // This file is loaded with #[path], so its modules sit in services/ by path.
 #[path = "services/adzan.rs"]
@@ -41,12 +41,6 @@ pub mod lyrics;
 pub mod addons;
 #[path = "../services/cities.rs"]
 pub mod cities;
-// And Oyenza sign-in: its key goes through secret.rs above.
-#[path = "../services/oyenza.rs"]
-pub mod oyenza;
-// And the update file's reader, which runs on the add-ons' thread.
-#[path = "../services/update.rs"]
-pub mod update;
 // And the Stocks page's prices from oyenza.trade.
 #[path = "../services/stocks.rs"]
 pub mod stocks;

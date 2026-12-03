@@ -804,13 +804,10 @@ fn battery_badge(ui: &mut Ui, right: f32, cy: f32, percent: u8, color: Color) ->
 fn inline_done(st: &AppState, a: InlineAction) -> bool {
     match a {
         InlineAction::StartFocus => st.pomodoro.is_active(),
-        // Oyenza: the sum is in place once Show took it.
         InlineAction::ShowAmount => st.notice.as_ref().is_some_and(|n| n.reveal.is_none()),
         InlineAction::StopAdzan => !st.prayer.adzan,
-        // Done once clicked: the app puts the check in the notice's icon.
-        InlineAction::WhatsNew => st.notice.as_ref().is_some_and(|n| n.icon == Icon::Check),
-        // Hide and Open take the notice away at once.
-        InlineAction::Hide | InlineAction::Open => false,
+        // Open takes the notice away at once.
+        InlineAction::Open => false,
     }
 }
 
@@ -857,10 +854,8 @@ pub(crate) fn inline_look(st: &AppState, n: &Notice, a: InlineAction) -> (&'stat
         InlineAction::StartFocus => ("Start", Some(Icon::Play), phase_color(st.pomodoro.phase)),
         InlineAction::ShowAmount => ("Show", Some(Icon::Eye), n.color),
         InlineAction::StopAdzan => ("Stop", Some(Icon::Stop), n.color),
-        InlineAction::WhatsNew => ("What's new", Some(Icon::Open), n.color),
         // Another app's notification: open that app.
         InlineAction::Open => ("Open", Some(Icon::Open), n.color),
-        InlineAction::Hide => ("Hide", None, palette::TEXT_DIM),
     }
 }
 

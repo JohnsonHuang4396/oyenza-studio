@@ -29,7 +29,6 @@ mod settings_host;
 mod settings_window;
 mod state;
 mod ui;
-mod updates;
 mod version;
 
 // The Mac app's platform modules.

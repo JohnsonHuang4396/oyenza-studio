@@ -98,7 +98,7 @@ pub struct Settings {
     pub hud_power: bool,
     pub hud_bluetooth: bool,
     pub sounds: bool,
-    /// Page shown first when expanding ("media", "today", "health", "shelf", "tasks", "focus", "ai", "oyenza").
+    /// Page shown first when expanding ("media", "today", "shelf", "tasks", "focus").
     pub start_page: String,
     /// Remember the last page instead of `start_page`.
     pub remember_page: bool,
@@ -108,9 +108,6 @@ pub struct Settings {
     /// newer Studio's choices survive a save.
     pub hidden_tabs: Vec<String>,
     pub pomodoro: PomodoroConfig,
-    /// Oyenza (once signed in): show sums and senders on the island straight
-    /// away. Off: they wait for a click on Show, so a shared screen shows none.
-    pub oyenza_show_amounts: bool,
     /// Keep the System page's charts going while it's closed (a light reading
     /// of the kernel counters once a second), so they're full when it opens.
     /// Only while the System add-on is on ([`Settings::system_history_on`]).
@@ -256,7 +253,6 @@ impl Default for Settings {
             remember_page: true,
             hidden_tabs: Vec::new(),
             pomodoro: PomodoroConfig::default(),
-            oyenza_show_amounts: false,
             system_history: true,
             addons: BTreeMap::new(),
             prayer: PrayerSettings::default(),
@@ -402,6 +398,28 @@ mod tests {
         assert!(!saved.contains("\"usage\""), "removed usage field must not be serialized: {saved}");
         assert!(!saved.contains("\"ielts_spice\""), "removed ielts_spice field must not be serialized: {saved}");
         assert!(!saved.contains("\"notes_live\""), "removed notes_live field must not be serialized: {saved}");
+    }
+
+    #[test]
+    fn legacy_oyenza_and_health_fields_are_ignored_on_load_without_resetting_settings() {
+        let raw = r#"{
+            "theme": "glass",
+            "use_24h": false,
+            "start_page": "today",
+            "oyenza_show_amounts": true,
+            "hidden_tabs": ["focus", "oyenza", "health"],
+            "addons": {
+                "health": true,
+                "system": true
+            }
+        }"#;
+        let s = serde_json::from_str::<Settings>(raw).unwrap().sanitized();
+        assert_eq!(s.theme, Theme::Glass);
+        assert!(!s.use_24h);
+        assert_eq!(s.start_page, "today");
+        assert!(s.addon_on("system"));
+        let saved = serde_json::to_string(&s).unwrap();
+        assert!(!saved.contains("\"oyenza_show_amounts\""), "removed oyenza_show_amounts must not be serialized: {saved}");
     }
 
     #[test]

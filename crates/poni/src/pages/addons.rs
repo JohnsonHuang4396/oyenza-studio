@@ -100,7 +100,6 @@ fn icon(a: &Addon) -> Icon {
         "ja" => Icon::Lyrics,
         "script" => Icon::Script,
         "system" => Icon::Gauge,
-        "health" => Icon::Steps,
         "stocks" => Icon::Stocks,
         "caffeine" => Icon::Coffee,
         "notifications" => Icon::Bell,

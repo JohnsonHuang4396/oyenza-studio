@@ -1,54 +1,28 @@
 //! Settings page, behind the gear on the right of the header: the everyday
 //! settings. Its last row, Advanced settings, opens the Settings window
 //! (`settings_window`) with every setting, and the island closes as the
-//! window opens, so the two never overlap. The window draws this page's
-//! account row, switch, picker and Check now.
-//!
-//! The Oyenza account comes first: the Oyenza app's icon, then signing in
-//! (the code itself shows on the Oyenza page), who is signed in, and
-//! Disconnect. Under a line, what the tray menu also changes: the theme and
-//! the idle look as pickers, four switches, and Hide or Stay on top in
-//! full-screen apps; this copy's version; and which of the island's own pages
-//! (Music, Today, Shelf, Tasks, Focus) have a tab.
-//! A change saves at once and applies the way the tray's does
-//! (`Command::SaveSettings`). New versions are always looked for; beside
-//! the version, Check now reads the update file at once and says what it
-//! found in its place. While a later version is out, Update to it takes
-//! Check now's place: that opens the Update sheet, which takes the rows'
-//! place (as the island's notice and the menu's "Update to" line do) until
-//! the island closes or Settings does.
+//! window opens, so the two never overlap.
 
-use crate::activities::{text_with_dim, text_with_dim_width};
-use crate::commands::{Command, OyenzaCmd};
+use crate::activities::text_with_dim;
+use crate::commands::Command;
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
-use crate::pages::PageKind;
 use crate::pill::status;
-use crate::state::{AppState, OyenzaLink, Said};
-use crate::ui::{wid, wid_n, PillStyle, Ui, PILL_GAP, PILL_REGULAR, PILL_SMALL};
+use crate::state::AppState;
+use crate::ui::{wid, wid_n, Ui, PILL_SMALL};
 use crate::version::VERSION;
 use poni_core::geom::{palette, Color, Point, Rect};
-use poni_core::oyenza;
-use poni_core::phonedrop::fmt_bytes;
 use poni_core::settings::{IdleStyle, Theme};
-use poni_core::update::Release;
 
-/// Account row, a line, the pickers under their labels (or a row each on a
-/// narrow island), then the switches and choices (three rows), the tabs,
-/// and under a line Advanced settings. Shorter than the System page (256),
-/// so the window keeps its size: a new version's Update goes in the
-/// version's row, not a row of its own.
+/// Pickers under their labels (or a row each on a narrow island), then the
+/// switches and choices (three rows), the tabs, and under a line Advanced
+/// settings. Shorter than the System page (256), so the window keeps its size.
 const TABS_Y: f32 = SWITCHES_Y + ROWS as f32 * ROW_H;
 const ADVANCED_Y: f32 = TABS_Y + ROW_H;
 const HEIGHT: f32 = ADVANCED_Y + ROW_H;
-const ACCOUNT_H: f32 = 44.0;
-/// The Oyenza app's icon, and the text column right of it.
-const ICON: f32 = 36.0;
-const TEXT_X: f32 = 48.0;
-const RULE_Y: f32 = 54.0;
-const LABELS_Y: f32 = 62.0;
-const PICKERS_Y: f32 = 80.0;
-const SWITCHES_Y: f32 = 114.0;
+const LABELS_Y: f32 = 4.0;
+const PICKERS_Y: f32 = 22.0;
+const SWITCHES_Y: f32 = 56.0;
 const ROW_H: f32 = 28.0;
 const COL_GAP: f32 = 24.0;
 /// A row's hover wash reaches this far past its text and switch.
@@ -63,21 +37,15 @@ const SEG_PAD_MIN: f32 = 7.5;
 /// Where they still don't fit (a narrow island), each takes a row, its
 /// label on the left, in the room the labels-above layout uses, so the page
 /// keeps its height.
-const STACK_Y: [f32; 2] = [58.0, 86.0];
+const STACK_Y: [f32; 2] = [0.0, 28.0];
 const STACK_GAP: f32 = 16.0;
 /// The full-screen choice's picker, inside its row.
 const ROW_PICKER_H: f32 = 24.0;
 const SWITCH_W: f32 = 30.0;
-/// Check now (or its answer): the room around its words.
-const CHECK_PAD: f32 = 5.0;
-/// Its hover wash, inside the row's.
-const CHECK_H: f32 = 22.0;
 /// Advanced settings' icon: it opens a window of its own.
 const ADVANCED_ICON: f32 = 15.0;
 const SWITCH_H: f32 = 18.0;
 const KNOB_INSET: f32 = 2.0;
-/// Oyenza's colour, as on the Oyenza page.
-const OYENZA: Color = palette::ORANGE;
 /// The tabs row's chips, like the Record page's inputs.
 const CHIP_H: f32 = 24.0;
 const CHIP_PAD: f32 = 8.0;
@@ -144,27 +112,11 @@ const FULLSCREEN: [(bool, &str); 2] = [(true, "Hide"), (false, "Stay on top")];
 /// Advanced settings, the last row (the self-test presses it).
 pub const ADVANCED_ID: &str = "settings.advanced";
 
-pub fn height(st: &AppState) -> f32 {
-    match st.update.offer {
-        Some(_) if st.update.sheet => SHEET_H,
-        _ => HEIGHT,
-    }
-}
-
-/// While a sign-in code waits, its time left counts down each second.
-pub fn next_wake(st: &AppState) -> Option<f64> {
-    matches!(st.oyenza.link, OyenzaLink::Connecting { .. }).then(|| st.now.floor() + 1.0)
+pub fn height(_st: &AppState) -> f32 {
+    HEIGHT
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
-    if let Some(rel) = st.update.offer.clone().filter(|_| st.update.sheet) {
-        draw_sheet(ui, st, area, &rel);
-        return;
-    }
-    draw_account(ui, st, Rect::new(area.x, area.y, area.w, ACCOUNT_H));
-    let px = 1.0 / ui.c.scale().max(0.5);
-    ui.c.fill_rect(Rect::new(area.x, area.y + RULE_Y, area.w, px), Color::white(0.10));
-
     let col_w = ((area.w - COL_GAP) / 2.0).max(0.0);
     let cols = [area.x, area.x + col_w + COL_GAP];
     let label_st = TextStyle::caption().weight(Weight::Semibold).color(palette::TEXT_FAINT);
@@ -230,27 +182,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
                     }
                 }
                 Row::Version => {
-                    // Check now at its right end; while a later version is
-                    // out, Update to it there instead (the Update sheet).
-                    let update = st.update.offer.as_ref().map(|rel| update_label(ui, row, &rel.version));
-                    let slot = match &update {
-                        Some(text) => {
-                            let w = ui.pill_width(text, false, true);
-                            Some(Rect::new(row.right() - w, row.center().y - ROW_PICKER_H / 2.0, w, ROW_PICKER_H))
-                        }
-                        None => check_slot(ui, st, row),
-                    };
-                    let right = slot.map_or(row.right(), |b| b.x - 10.0);
-                    text_with_dim(ui, "Version", VERSION, Rect::new(row.x, row.y, (right - row.x).max(0.0), row.h), TextStyle::body());
-                    match (update, slot) {
-                        (Some(text), Some(b)) => {
-                            if ui.pill(wid("settings.update"), b, &text, None, PillStyle::Primary(accent)).clicked {
-                                st.update.sheet = true;
-                            }
-                        }
-                        (None, Some(b)) => draw_check(ui, st, b),
-                        _ => {}
-                    }
+                    text_with_dim(ui, "Version", VERSION, row, TextStyle::body());
                 }
                 Row::Fullscreen => {
                     let sel = FULLSCREEN.iter().position(|f| f.0 == st.settings.hide_in_fullscreen).unwrap_or(0);
@@ -345,184 +277,6 @@ fn draw_tabs(ui: &mut Ui, st: &mut AppState, r: Rect) {
     }
 }
 
-/// Where Check now goes in the version's row, at its right end: while this
-/// copy looks for new versions itself and none is offered (then the last
-/// row has Update). Words with a wash on hover, not a pill.
-pub(crate) fn check_slot(ui: &mut Ui, st: &AppState, row: Rect) -> Option<Rect> {
-    if !st.update.looks || st.update.offer.is_some() {
-        return None;
-    }
-    let (text, _) = check_look(st.update.said, st.accent);
-    // Checking… and Up to date are words only: no room for a wash, so they
-    // take less of the label's, ending where Check now's words end.
-    let pad = if answered(st.update.said) { 0.0 } else { CHECK_PAD };
-    let w = (ui.c.measure(text, &check_text(), 300.0).0 + 2.0 * pad).ceil();
-    let right = row.right() - (CHECK_PAD - pad);
-    Some(Rect::new(right - w, row.center().y - CHECK_H / 2.0, w, CHECK_H))
-}
-
-/// Check now said something that isn't a button: checking, or up to date.
-fn answered(said: Option<Said>) -> bool {
-    matches!(said, Some(Said::Checking | Said::UpToDate))
-}
-
-/// Check now, or what it found: checking, up to date, or (it couldn't
-/// look) Try again, which looks again.
-pub(crate) fn draw_check(ui: &mut Ui, st: &mut AppState, b: Rect) {
-    let said = st.update.said;
-    let (text, color) = check_look(said, st.accent);
-    if answered(said) {
-        ui.c.text(text, b, &check_text().color(color).right());
-        return;
-    }
-    let resp = ui.button(wid("settings.check"), b);
-    if resp.hovered || resp.pressed {
-        ui.c.fill_rrect(b, b.h / 2.0, Color::white(if resp.pressed { 0.14 } else { 0.08 }));
-    }
-    ui.c.text(text, b, &check_text().color(color).center());
-    if resp.clicked {
-        st.update.said = Some(Said::Checking);
-        st.cmd(Command::CheckForUpdates);
-    }
-}
-
-/// What Update says in the version's row: "Update to 0.2.5", or "Update"
-/// where it and the version don't both fit (a narrow island).
-fn update_label(ui: &mut Ui, row: Rect, version: &str) -> String {
-    let long = format!("Update to {version}");
-    let need = text_with_dim_width(ui, "Version", VERSION, &TextStyle::body()) + 10.0 + ui.pill_width(&long, false, true);
-    if need <= row.w {
-        long
-    } else {
-        "Update".to_string()
-    }
-}
-
-/// Check now's words and colour for what it has said so far.
-fn check_look(said: Option<Said>, accent: Color) -> (&'static str, Color) {
-    match said {
-        None => ("Check now", accent),
-        Some(Said::Checking) => ("Checking…", palette::TEXT_DIM),
-        Some(Said::UpToDate) => ("Up to date", palette::GREEN),
-        Some(Said::Failed) => ("Try again", palette::ORANGE),
-    }
-}
-
-fn check_text() -> TextStyle {
-    TextStyle::footnote().weight(Weight::Semibold)
-}
-
-// ---------------------------------------------------------------- the Update sheet
-
-/// The Update sheet: a disc, "Update available 0.2.5" over what the
-/// download is, Not now; a line; the release's headline under What's new;
-/// a card that gets it; and its notes. Once Windows has the Setup it reads
-/// "Update ready to install", with Install now and Install on next start,
-/// as Screen Studio's does. Shorter than the rows it replaces.
-const SHEET_CAPTION_Y: f32 = 66.0;
-const SHEET_HEADLINE_Y: f32 = 82.0;
-const CARDS_Y: f32 = 114.0;
-const CARD_H: f32 = 58.0;
-const CARD_GAP: f32 = 10.0;
-const CARD_DISC: f32 = 30.0;
-const NOTES_Y: f32 = CARDS_Y + CARD_H + 12.0;
-const SHEET_H: f32 = NOTES_Y + PILL_SMALL;
-
-/// What a card of the sheet does when clicked.
-#[derive(Clone, Copy)]
-enum Get {
-    /// The release page (Windows, until the Setup is in) or the DMG (Mac).
-    Download,
-    /// Run the downloaded Setup now (Windows).
-    InstallNow,
-    /// Run it before the app opens next time (Windows).
-    NextStart,
-}
-
-fn draw_sheet(ui: &mut Ui, st: &mut AppState, area: Rect, rel: &Release) {
-    let head = Rect::new(area.x, area.y, area.w, ACCOUNT_H);
-    let cy = head.center().y;
-    let accent = st.accent;
-    let c = Point::new(head.x + ICON / 2.0, cy);
-    ui.c.fill_circle(c, ICON / 2.0, accent.with_alpha(0.22));
-    ui.c.icon(Icon::Download, Rect::from_center(c, 20.0, 20.0), accent);
-    let later_w = ui.pill_width("Not now", false, true);
-    let later = Rect::new(head.right() - later_w, cy - PILL_SMALL / 2.0, later_w, PILL_SMALL);
-    if ui.pill(wid("update.later"), later, "Not now", None, PillStyle::Utility).clicked {
-        st.cmd(Command::Collapse);
-    }
-    let x = head.x + TEXT_X;
-    let w = (later.x - 16.0 - x).max(0.0);
-    let ready = st.update.ready;
-    let title = if ready { "Update ready to install" } else { "Update available" };
-    text_with_dim(ui, title, &rel.version, Rect::new(x, cy - 19.0, w, 20.0), TextStyle::headline());
-    let size = rel.download(true).map(|d| fmt_bytes(d.size)).unwrap_or_default();
-    let line = if ready {
-        "A new version of Oyenza Studio is ready to be installed.".to_string()
-    } else {
-        format!("A new version of Oyenza Studio is ready to download ({size}).")
-    };
-    ui.c.text(&line, Rect::new(x, cy + 1.0, w, 17.0), &TextStyle::footnote().color(palette::TEXT_DIM));
-
-    let px = 1.0 / ui.c.scale().max(0.5);
-    ui.c.fill_rect(Rect::new(area.x, area.y + RULE_Y, area.w, px), Color::white(0.10));
-    let label_st = TextStyle::caption().weight(Weight::Semibold).color(palette::TEXT_FAINT);
-    ui.c.text("WHAT'S NEW", Rect::new(area.x, area.y + SHEET_CAPTION_Y, area.w, 14.0), &label_st);
-    ui.c.text(&rel.headline, Rect::new(area.x, area.y + SHEET_HEADLINE_Y, area.w, 20.0), &TextStyle::body());
-
-    let cards: Vec<(Get, Icon, String, &str)> = if ready {
-        let next = if st.update.next_start {
-            (Get::NextStart, Icon::Check, "Installs on next start".to_string(), "Set: before it next opens")
-        } else {
-            (Get::NextStart, Icon::Reset, "Install on next start".to_string(), "Before it next opens")
-        };
-        vec![(Get::InstallNow, Icon::Download, "Install now".to_string(), "Closes, updates and opens again"), next]
-    } else {
-        vec![(Get::Download, Icon::Download, format!("Download {}", rel.version), "Downloads the DMG: open it and drag Oyenza Studio to Applications.")]
-    };
-    let n = cards.len() as f32;
-    let card_w = ((area.w - (n - 1.0) * CARD_GAP) / n).max(0.0);
-    for (i, (get, icon, title, line)) in cards.iter().enumerate() {
-        let r = Rect::new(area.x + i as f32 * (card_w + CARD_GAP), area.y + CARDS_Y, card_w, CARD_H);
-        if card(ui, wid_n("update.card", i as u64), r, *icon, title, line, accent) {
-            match get {
-                Get::Download | Get::InstallNow => st.cmd(Command::Update),
-                Get::NextStart => st.cmd(Command::InstallOnNextStart),
-            }
-        }
-    }
-
-    let notes = format!("See what's new in Oyenza Studio {}", rel.version);
-    let nw = ui.pill_width(&notes, true, true).min(area.w);
-    let nr = Rect::new(area.x, area.y + NOTES_Y, nw, PILL_SMALL);
-    if ui.pill(wid("update.notes"), nr, &notes, Some(Icon::Open), PillStyle::Utility).clicked {
-        st.cmd(Command::OpenUrl(rel.notes.clone()));
-    }
-}
-
-/// One of the sheet's choices: a card with an icon, what it does in bold
-/// and how under it. True when clicked.
-fn card(ui: &mut Ui, id: u64, r: Rect, icon: Icon, title: &str, line: &str, accent: Color) -> bool {
-    let resp = ui.button(id, r);
-    let fill = if resp.pressed {
-        Color::white(0.14)
-    } else if resp.hovered {
-        Color::white(0.10)
-    } else {
-        Color::white(0.06)
-    };
-    ui.c.fill_rrect(r, 12.0, fill);
-    let c = Point::new(r.x + 14.0 + CARD_DISC / 2.0, r.center().y);
-    ui.c.fill_circle(c, CARD_DISC / 2.0, accent.with_alpha(0.22));
-    ui.c.icon(icon, Rect::from_center(c, 16.0, 16.0), accent);
-    let x = c.x + CARD_DISC / 2.0 + 12.0;
-    let w = (r.right() - 14.0 - x).max(0.0);
-    let cy = r.center().y;
-    ui.c.text(title, Rect::new(x, cy - 18.0, w, 20.0), &TextStyle::body().weight(Weight::Semibold));
-    ui.c.text(line, Rect::new(x, cy + 1.0, w, 16.0), &TextStyle::footnote().color(palette::TEXT_DIM));
-    resp.clicked
-}
-
 /// A choice's label with its picker where the other rows have their
 /// switch. Returns the choice clicked, if any.
 fn choice_row(ui: &mut Ui, r: Rect, label: &str, id: &str, names: &[&str], sel: usize) -> Option<usize> {
@@ -557,65 +311,6 @@ fn flip(st: &mut AppState, sw: Switch, on: Option<bool>) {
         }
     }
     st.cmd(Command::SaveSettings);
-}
-
-// ---------------------------------------------------------------- account
-
-pub(crate) fn draw_account(ui: &mut Ui, st: &mut AppState, r: Rect) {
-    let cy = r.center().y;
-    crate::oyen::app_icon(ui.c, Point::new(r.x + ICON / 2.0, cy), ICON);
-    match st.oyenza.link.clone() {
-        OyenzaLink::Off => {
-            let label = "Sign in with Oyenza";
-            let w = ui.pill_width(label, false, false);
-            let b = Rect::new(r.right() - w, cy - PILL_REGULAR / 2.0, w, PILL_REGULAR);
-            if ui.pill(wid("settings.sign-in"), b, label, None, PillStyle::Primary(OYENZA)).clicked {
-                st.cmd(Command::Oyenza(OyenzaCmd::SignIn));
-            }
-            account_text(ui, r, b.x, "Oyenza", "Sign in to see money in and bills due here.");
-        }
-        OyenzaLink::Connecting { code, until, .. } => {
-            let cancel_w = ui.pill_width("Cancel", false, true);
-            let cancel = Rect::new(r.right() - cancel_w, cy - PILL_SMALL / 2.0, cancel_w, PILL_SMALL);
-            if ui.pill(wid("settings.cancel"), cancel, "Cancel", None, PillStyle::Utility).clicked {
-                st.cmd(Command::Oyenza(OyenzaCmd::Cancel));
-            }
-            let show_w = ui.pill_width("Show code", false, true);
-            let show = Rect::new(cancel.x - PILL_GAP - show_w, cancel.y, show_w, PILL_SMALL);
-            if ui.pill(wid("settings.show-code"), show, "Show code", None, PillStyle::Primary(OYENZA)).clicked {
-                st.cmd(Command::SetPage(PageKind::Oyenza));
-            }
-            let line = format!("Code {code} · works for {}", oyenza::code_time_left(until - st.now));
-            account_text(ui, r, show.x, "Signing in to Oyenza", &line);
-        }
-        OyenzaLink::Connected { account } => {
-            let dis_w = ui.pill_width("Disconnect", false, true);
-            let dis = Rect::new(r.right() - dis_w, cy - PILL_SMALL / 2.0, dis_w, PILL_SMALL);
-            if ui.pill(wid("settings.disconnect"), dis, "Disconnect", None, PillStyle::Utility).clicked {
-                st.cmd(Command::Oyenza(OyenzaCmd::Disconnect));
-            }
-            // Sums and senders straight away on the island (off: they wait for Show).
-            let label = "Show amounts";
-            let lw = ui.c.measure(label, &TextStyle::body(), 300.0).0.ceil();
-            let row = Rect::new(dis.x - 2.0 * ROW_BLEED - lw - 10.0 - SWITCH_W, cy - ROW_H / 2.0, lw + 10.0 + SWITCH_W, ROW_H);
-            let on = st.settings.oyenza_show_amounts;
-            if switch_row(ui, wid("settings.amounts"), row, label, Some(on), st.accent) {
-                st.settings.oyenza_show_amounts = !on;
-                st.cmd(Command::SaveSettings);
-            }
-            account_text(ui, r, row.x - ROW_BLEED, "Oyenza", &format!("Signed in as {account}"));
-        }
-    }
-}
-
-/// The account's name over one dim line, between Oyen and `right` (where
-/// the row's buttons start).
-fn account_text(ui: &mut Ui, r: Rect, right: f32, title: &str, line: &str) {
-    let x = r.x + TEXT_X;
-    let w = (right - 16.0 - x).max(0.0);
-    let cy = r.center().y;
-    ui.c.text(title, Rect::new(x, cy - 19.0, w, 20.0), &TextStyle::headline());
-    ui.c.text(line, Rect::new(x, cy + 1.0, w, 17.0), &TextStyle::footnote().color(palette::TEXT_DIM));
 }
 
 // ---------------------------------------------------------------- widgets

@@ -10,9 +10,7 @@ use crate::pages::PageKind;
 use poni_core::addons::Status as AddonStatus;
 use poni_core::datetime::LocalDateTime;
 use poni_core::geom::{palette, Color};
-use poni_core::health::HealthSnapshot;
 use poni_core::lrc::Lyrics;
-use poni_core::oyenza::{Activity, Bill, DayPick, Saved, Seen};
 use poni_core::phonedrop::QrMatrix;
 use poni_core::pomodoro::Pomodoro;
 use poni_core::recorder::Phase as RecPhase;
@@ -134,8 +132,6 @@ pub enum NoticeAction {
     OpenPage(PageKind),
     /// Open Focus and start the (idle) timer.
     StartFocus,
-    /// Open the Update sheet in Settings (a new version's notice).
-    OpenUpdate,
     /// Open the app another app's notification came from (its
     /// AppUserModelID; Notifications). The island stays closed.
     OpenApp(String),
@@ -151,11 +147,6 @@ pub enum InlineAction {
     ShowAmount,
     /// Stop the adzan (Prayer times).
     StopAdzan,
-    /// Put the notice away now (a new version's: the menu and Settings
-    /// keep offering it).
-    Hide,
-    /// Open this version's release notes ("Updated to").
-    WhatsNew,
     /// Open the app a notification came from (the notice's `OpenApp`).
     Open,
 }
@@ -208,35 +199,6 @@ impl Notice {
     pub fn stays(&self) -> bool {
         self.until.is_infinite()
     }
-}
-
-/// What the app knows about new versions.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct UpdateView {
-    /// A later release than this copy, with a download for this system.
-    pub offer: Option<poni_core::update::Release>,
-    /// Settings shows the Update sheet in place of its rows (until the
-    /// island closes or the page changes).
-    pub sheet: bool,
-    /// Its Setup is downloaded and checked (Windows): the sheet offers
-    /// Install now and Install on next start.
-    pub ready: bool,
-    /// Install on next start was picked for it.
-    pub next_start: bool,
-    /// This copy reads the update file itself (not a Microsoft Store copy):
-    /// Settings has Check now.
-    pub looks: bool,
-    /// What Settings says in Check now's place since it was clicked, until
-    /// the island closes or the page changes.
-    pub said: Option<Said>,
-}
-
-/// Check now's answer in Settings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Said {
-    Checking,
-    UpToDate,
-    Failed,
 }
 
 /// A phone wants to send these files; the Shelf asks the person at the PC.
@@ -322,14 +284,6 @@ pub struct PageUiState {
     pub task_input: String,
     pub task_scroll: f32,
     pub shelf_scroll: f32,
-    /// The Today page's list: how far it's scrolled (DIPs), the date clicked
-    /// in its grid (days since 1970-01-01), and when it was last drawn (mono
-    /// time; a page drawn again after a while starts at today).
-    pub today_scroll: f32,
-    pub today_pick: Option<i64>,
-    /// The next draw scrolls the list to `today_pick` (or back to today).
-    pub today_jump: bool,
-    pub today_drawn: f64,
     /// Smoothly animated lyric scroll position (line index as float).
     pub lyric_pos: f32,
     pub lyric_track: String,
@@ -339,10 +293,6 @@ pub struct PageUiState {
     pub peek_until: f64,
     /// Header tab under the pointer and since when (for hover labels).
     pub tab_hover: Option<(usize, f64)>,
-    /// Oyen in the Oyenza tab: his last move of his own and when it started
-    /// (`oyen::tab`). None while the island is closed: the next opening is
-    /// his arrival.
-    pub oyen_tab: Option<(crate::oyen::TabMove, f64)>,
     /// The module the System page shows under its strip.
     pub system_module: poni_core::sysmon::Module,
     /// The last System reading had a GPU (keeps its chip while the next one is on its way).
@@ -403,77 +353,6 @@ pub struct GameState {
     pub history: poni_core::sysmon::Series,
     pub access: FpsAccess,
 }
-
-/// Oyenza sign-in, as the island sees it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum OyenzaLink {
-    #[default]
-    Off,
-    /// A code on screen, waiting for approval in oyenza.app, until mono time `until`.
-    Connecting { code: String, url: String, until: f64 },
-    Connected { account: String },
-}
-
-/// Where the Today page's day stands (`OyenzaState::agenda`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum AgendaState {
-    /// Not asked yet since signing in or opening.
-    #[default]
-    Waiting,
-    /// `agenda` holds the latest answer.
-    Ready,
-    /// The last ask failed; `agenda` may still hold an older answer.
-    Failed,
-    /// The server has no day for Today (from before it, or switched off there).
-    Unavailable,
-}
-
-/// What the Oyenza tab and its notices show (`pages::oyenza`), and the Today
-/// page's day (`pages::today`). Oyen's moods never read any of it: money
-/// never makes him happier or a bill sadder.
-#[derive(Clone, Debug, Default)]
-pub struct OyenzaState {
-    pub link: OyenzaLink,
-    /// The last 7 days of transactions (asked while the page is open).
-    pub activity: Option<Activity>,
-    /// When each row was first seen, so what lands while you look glows.
-    pub seen: Seen,
-    /// The day the page shows (Today when it opens).
-    pub day: DayPick,
-    /// How far that day's list is scrolled (DIPs).
-    pub scroll: f32,
-    pub bills: Vec<Bill>,
-    /// The server's today for `bills` (YYYY-MM-DD).
-    pub bills_today: String,
-    /// Unix time of Oyenza's last answer ("Updated 13:49").
-    pub updated_unix: Option<i64>,
-    /// The spend being typed.
-    pub input: String,
-    /// A note is on its way to the server.
-    pub saving: bool,
-    /// What was just saved, with Undo until mono time `.1`.
-    pub saved: Option<(Vec<Saved>, f64)>,
-    /// Why the last note wasn't saved (until the text changes).
-    pub error: Option<String>,
-    /// A short line ("Taken back") until mono time `.1`.
-    pub flash: Option<(String, f64)>,
-    /// "Show amounts" in the tab, until the island closes.
-    pub reveal: bool,
-    /// A notice that came while a full-screen app hid the island, and when.
-    pub held: Option<(Notice, f64)>,
-    /// Arrivals already shown as a notice (`oyenza::unseen`), so none repeats.
-    pub shown: Vec<String>,
-    /// Pinned before a sign-in code pinned the island open.
-    pub pinned_before: Option<bool>,
-    /// The Today page's day (`poni_core::agenda`), kept in memory only, and
-    /// the unix time it came.
-    pub agenda: Option<poni_core::agenda::Answer>,
-    pub agenda_unix: Option<i64>,
-    pub agenda_state: AgendaState,
-    /// Signing in started from the Today page: back to it once connected.
-    pub from_today: bool,
-}
-
 
 /// Where finding the PC's place stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -639,8 +518,6 @@ pub struct AppState {
     pub ui: PageUiState,
     /// System accent colour (falls back to blue).
     pub accent: Color,
-    /// Steps from the person's phone, sent by Oyenza (None until connected).
-    pub health: Option<HealthSnapshot>,
     /// The page currently shown when expanded.
     pub page: PageKind,
     /// When playback went from playing to paused (the pill lingers 30 s).
@@ -659,12 +536,8 @@ pub struct AppState {
     pub paired: Vec<PairedPhone>,
     /// Whether the meeting server answers (None = not asked yet: no pairs).
     pub pair_server: Option<bool>,
-    pub oyenza: OyenzaState,
     /// Where each add-on stands, by id (every one in `poni_core::addons::ALL`).
     pub addons: BTreeMap<&'static str, AddonStatus>,
-    /// New versions (`crate::updates`): what Settings, the menu and the
-    /// island's notice show.
-    pub update: UpdateView,
     /// The Prayer times add-on, while it is on (its choices: `settings.prayer`).
     pub prayer: PrayerState,
     /// The Script page's reading (its script and pace are in `store.script`).
@@ -738,7 +611,6 @@ impl AppState {
             app_icons: HashMap::new(),
             ui: PageUiState::default(),
             accent: palette::BLUE,
-            health: None,
             page,
             media_paused_at: None,
             pinned: false,
@@ -747,9 +619,7 @@ impl AppState {
             phone: None,
             paired: Vec::new(),
             pair_server: None,
-            oyenza: OyenzaState::default(),
             addons: BTreeMap::new(),
-            update: UpdateView::default(),
             prayer: PrayerState::default(),
             script: poni_core::script::Reader::default(),
             script_note: None,
@@ -778,7 +648,6 @@ impl AppState {
         let off = match st.page {
             PageKind::Script => !st.script_on(),
             PageKind::System => !st.system_on(),
-            PageKind::Health => !st.health_on(),
             PageKind::Stocks => !st.stocks_on(),
             PageKind::Caffeine => !st.caffeine_on(),
             PageKind::Record => !st.record_on(),
@@ -839,11 +708,6 @@ impl AppState {
         self.addon(poni_core::addons::SYSTEM.id) == AddonStatus::Ready
     }
 
-    /// The Health add-on is on: the Health tab shows and the steps are asked for.
-    pub fn health_on(&self) -> bool {
-        self.addon(poni_core::addons::HEALTH.id) == AddonStatus::Ready
-    }
-
     /// The Stocks add-on is on: the Stocks tab shows (its prices are asked
     /// for only while the page is on screen).
     pub fn stocks_on(&self) -> bool {
@@ -897,29 +761,6 @@ impl AppState {
         Some(m)
     }
 
-    /// New steps from the phone (`None`: none to show), kept in memory only,
-    /// never in data.json. Returns today's steps when they just passed the
-    /// goal; the first numbers after start or sign-in only set the baseline
-    /// (`poni_core::health::goal_notice`).
-    pub fn take_health(&mut self, next: Option<HealthSnapshot>) -> Option<u32> {
-        let today = self.local.day_key();
-        let reached = next.as_ref().filter(|n| poni_core::health::goal_notice(self.health.as_ref(), n, &today)).map(|n| n.steps_on(&today));
-        self.health = next;
-        reached
-    }
-
-    /// Show `n` now or, while a full-screen app hides the island (`hidden`), keep
-    /// it for when the island is back, the way money notices wait
-    /// (`OyenzaState::held`, shown then if no older than `HELD_MAX_S`). One
-    /// notice waits at a time, and a money or bill notice already waiting stays.
-    pub fn show_or_hold(&mut self, n: Notice, hidden: bool) {
-        if !hidden {
-            self.notice = Some(n);
-        } else if self.oyenza.held.as_ref().is_none_or(|(_, at)| self.now - at > poni_core::oyenza::HELD_MAX_S) {
-            self.oyenza.held = Some((n, self.now));
-        }
-    }
-
     pub fn cmd(&mut self, c: Command) {
         self.cmds.push(c);
     }
@@ -944,16 +785,6 @@ impl AppState {
     /// Show a notice pill for `secs` seconds.
     pub fn notify(&mut self, icon: Icon, color: Color, title: impl Into<String>, subtitle: impl Into<String>, secs: f64, action: Option<NoticeAction>) {
         self.notice = Some(Notice { icon, color, title: title.into(), title_dim: String::new(), subtitle: subtitle.into(), until: self.now + secs, action, inline: None, reveal: None });
-    }
-
-    /// The Update sheet: Settings, with the sheet in place of its rows (the
-    /// gear goes back to the page it was opened from).
-    pub fn open_update(&mut self) {
-        if self.page != PageKind::Settings {
-            self.ui.before_settings = Some(self.page);
-        }
-        self.page = PageKind::Settings;
-        self.update.sheet = true;
     }
 
     /// Give the current notice a one-click inline action pill.
@@ -1010,60 +841,5 @@ mod tests {
         pd.visitor = Some("iPhone".into());
         pd.ask = Some(PhoneAsk { id: 1, from: "iPhone".into(), files: vec![], total: 0 });
         assert!(st.phone_holds_island(), "a phone waits for an answer");
-    }
-
-    #[test]
-    fn the_goal_notice_is_only_for_steps_seen_passing_it() {
-        use poni_core::health::{HealthDay, HealthSource};
-        let mut st = AppState::new(Settings::default(), Store::default());
-        st.local = LocalDateTime { year: 2026, month: 10, day: 24, hour: 15, minute: 20, second: 0 };
-        let snap = |steps: u32| HealthSnapshot {
-            goal: 8000,
-            source: HealthSource::AppleHealth,
-            updated_at: 0,
-            days: vec![HealthDay { date: "2026-10-24".into(), steps, distance_m: None, active_kcal: None }],
-        };
-        // Over the goal in the first numbers after start: a baseline, no notice (a restart never repeats it).
-        assert_eq!(st.take_health(Some(snap(9000))), None);
-        assert_eq!(st.health.as_ref().map(|h| h.steps_on("2026-10-24")), Some(9000));
-        // Off in Oyenza: nothing kept; the numbers after it are a baseline again.
-        assert_eq!(st.take_health(None), None);
-        assert!(st.health.is_none());
-        assert_eq!(st.take_health(Some(snap(7900))), None);
-        assert_eq!(st.take_health(Some(snap(8010))), Some(8010));
-        assert_eq!(st.take_health(Some(snap(8500))), None);
-    }
-
-    #[test]
-    fn the_goal_notice_waits_while_a_full_screen_app_hides_the_island() {
-        let mut st = AppState::new(Settings::default(), Store::default());
-        st.now = 100.0;
-        let notice = |title: &str| Notice {
-            icon: Icon::Steps,
-            color: palette::GREEN,
-            title: title.into(),
-            title_dim: String::new(),
-            subtitle: String::new(),
-            until: 0.0,
-            action: None,
-            inline: None,
-            reveal: None,
-        };
-        let held = |st: &AppState| st.oyenza.held.as_ref().map(|(n, at)| (n.title.clone(), *at));
-        // Hidden: it waits for the island instead of expiring unseen.
-        st.show_or_hold(notice("goal"), true);
-        assert!(st.notice.is_none());
-        assert_eq!(held(&st), Some(("goal".into(), 100.0)));
-        // A money notice already waiting stays...
-        st.oyenza.held = Some((notice("money"), 100.0));
-        st.show_or_hold(notice("goal"), true);
-        assert_eq!(held(&st), Some(("money".into(), 100.0)));
-        // ...unless it's too old to show any more.
-        st.now = 100.0 + poni_core::oyenza::HELD_MAX_S + 1.0;
-        st.show_or_hold(notice("goal"), true);
-        assert_eq!(held(&st).map(|h| h.0), Some("goal".into()));
-        // The island on screen: it shows at once.
-        st.show_or_hold(notice("now"), false);
-        assert_eq!(st.notice.as_ref().map(|n| n.title.as_str()), Some("now"));
     }
 }

@@ -119,6 +119,24 @@ pub fn fmt_countdown(secs: f64) -> String {
     format!("{:02}:{:02}", s / 60, s % 60)
 }
 
+/// The five-week calendar grid on Today: 35 days starting from this week's Monday.
+pub const GRID_DAYS: i64 = 35;
+
+/// The grid's first date: the Monday of `today`'s week (days since 1970-01-01).
+pub fn grid_start(today: i64) -> i64 {
+    today - (i64::from(weekday_from_days(today)) + 6) % 7
+}
+
+/// "YYYY-MM-DD" (or "YYYY-MM-DD HH:MM") as days since 1970-01-01.
+pub fn day_num(s: &str) -> Option<i64> {
+    let mut it = s.get(..10)?.split('-');
+    let y: i32 = it.next()?.parse().ok()?;
+    let m: u8 = it.next()?.parse().ok()?;
+    let d: u8 = it.next()?.parse().ok()?;
+    ((1..=12).contains(&m) && (1..=31).contains(&d) && (s.len() == 10 || s.as_bytes().get(10) == Some(&b' ')))
+        .then(|| days_from_civil(y, m, d))
+}
+
 /// Month grid with weeks starting on Monday: 6 rows × 7 columns of day
 /// numbers (`None` outside the month).
 pub fn month_grid(year: i32, month: u8) -> [[Option<u8>; 7]; 6] {
@@ -183,5 +201,23 @@ mod tests {
         assert_eq!(g[0][2], None);
         let last = g.iter().flatten().filter_map(|d| *d).max().unwrap();
         assert_eq!(last, 31);
+    }
+
+    #[test]
+    fn five_week_grid_starts_on_monday_of_todays_week() {
+        assert_eq!(GRID_DAYS, 35);
+        // 2026-10-26 is Monday -> starts on itself.
+        let mon = days_from_civil(2026, 10, 26);
+        assert_eq!(grid_start(mon), mon);
+        // 2026-10-28 is Wednesday -> starts on Monday 2026-10-26.
+        let wed = days_from_civil(2026, 10, 28);
+        assert_eq!(grid_start(wed), mon);
+        // 2026-11-01 is Sunday -> starts on Monday 2026-10-26.
+        let sun = days_from_civil(2026, 11, 1);
+        assert_eq!(grid_start(sun), mon);
+        // day_num parses YYYY-MM-DD and rejects invalid dates.
+        assert_eq!(day_num("2026-10-26"), Some(mon));
+        assert_eq!(day_num("2026-13-01"), None);
+        assert_eq!(day_num("bad"), None);
     }
 }

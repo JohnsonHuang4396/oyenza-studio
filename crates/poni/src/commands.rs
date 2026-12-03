@@ -46,27 +46,6 @@ pub enum PairCmd {
     Remove(String),
 }
 
-/// Requests for the Oyenza worker (`services::oyenza`).
-#[derive(Clone, Debug, PartialEq)]
-pub enum OyenzaCmd {
-    /// Ask for a sign-in code to show.
-    SignIn,
-    /// Stop waiting for the code's approval.
-    Cancel,
-    /// Sign this PC out (and tell the server).
-    Disconnect,
-    /// Save a spend typed in the island.
-    Note(String),
-    /// Take back a spend just saved (its id).
-    Undo(String),
-    /// The Oyenza tab opened: today's money and the bills, now.
-    Refresh,
-    /// The Health tab opened: the steps from the phone, now (unless just asked for).
-    RefreshHealth,
-    /// Today's Try again: the day, now (unless just asked for).
-    RefreshDay,
-}
-
 /// Requests for Notifications (`services::notifications`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotifyCmd {
@@ -120,14 +99,6 @@ pub enum Command {
     Play(Sound),
     /// Open a URL in the default browser.
     OpenUrl(String),
-    /// Update to the version the update file offers: install it (Windows,
-    /// once its Setup is downloaded), or its release page or DMG.
-    Update,
-    /// Install it the next time the app starts (Windows).
-    InstallOnNextStart,
-    /// Settings' Check now: read the update file now, as the menu's Check
-    /// for updates… does (`AppState::update.said` takes the answer).
-    CheckForUpdates,
     /// Start/stop the 1 Hz system-stats sampler.
     WantStats(bool),
     /// Start with Windows on or off (the Settings page's switch).
@@ -143,7 +114,6 @@ pub enum Command {
     AllowFps,
     Phone(PhoneCmd),
     Pair(PairCmd),
-    Oyenza(OyenzaCmd),
     /// Get one of Prayer times' online city files ("ed", "near/55_-5"; the
     /// answer: `AppEvent::Cities`).
     GetCities(String),

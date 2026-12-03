@@ -161,7 +161,7 @@ pub fn picture(st: &mut AppState, shows: Picture, now: f64) {
     let mut board = stocks::sample(&st.day_key(), 13 * 60 + 40);
     board.at = st.unix - 8;
     board.t = board.at - board.delay_s;
-    let today = poni_core::agenda::day_num(&st.day_key()).unwrap_or(0);
+    let today = poni_core::datetime::day_num(&st.day_key()).unwrap_or(0);
     let bbca = board.quote("BBCA").map_or(4_940.0, |q| q.price);
     st.stocks.years.insert("BBCA".into(), stocks::sample_history("BBCA", today, bbca));
     st.stocks.board = Some(board);

@@ -179,21 +179,6 @@ pub const SYSTEM: Addon = Addon {
     files: &[],
 };
 
-/// Health: the Health page, today's steps against the goal and the week,
-/// which Oyenza on the phone sends once signed in (Apple Health or Health
-/// Connect). A tab for everyone up to 0.2.8; an add-on, off, in the versions
-/// after it, like System. Its code is in the app, so there is nothing to
-/// download. Off, there is no Health tab and the Oyenza worker never asks
-/// for the steps.
-pub const HEALTH: Addon = Addon {
-    id: "health",
-    title: "Health",
-    blurb: "Your steps from Oyenza on your phone: today against your goal, and your week.",
-    mac_blurb: None,
-    tag: "",
-    files: &[],
-};
-
 /// Stocks: the Stocks page, the IHSG and up to ten IDX stocks with their
 /// day's line, from oyenza.trade (`poni_core::stocks`). Its code is in the
 /// app, so there is nothing to download. Off, there is no Stocks tab; on, the
@@ -237,7 +222,7 @@ pub const SCREEN_RECORDER: Addon = Addon {
 };
 
 /// Every add-on, in the order the Add-ons page lists them.
-pub const ALL: [&Addon; 8] = [&PRAYER_TIMES, &JAPANESE_READINGS, &SCRIPT_READER, &SYSTEM, &HEALTH, &STOCKS, &CAFFEINE, &SCREEN_RECORDER];
+pub const ALL: [&Addon; 7] = [&PRAYER_TIMES, &JAPANESE_READINGS, &SCRIPT_READER, &SYSTEM, &STOCKS, &CAFFEINE, &SCREEN_RECORDER];
 
 /// Whether Japanese readings switch themselves on for a song whose kanji went
 /// unread for want of them (`wants`): only while the person reads
@@ -347,13 +332,14 @@ mod tests {
 
     #[test]
     fn built_in_add_ons_are_off_until_switched_on() {
-        for a in [&SYSTEM, &HEALTH, &STOCKS, &CAFFEINE] {
+        for a in [&SYSTEM, &STOCKS, &CAFFEINE] {
             assert!(!a.downloads() && a.size() == 0, "{}", a.id);
             assert_eq!(Addon::find(a.id), Some(a));
             assert_eq!(Status::Ready.line(a, false), "On");
             assert!(!Settings::default().addon_on(a.id), "{} is off for everyone until they switch it on", a.id);
         }
-        // Clipboard history left the app after 0.2.8: no add-on by that id.
+        // Health (Oyenza phone steps) and Clipboard history are not in this local-only build.
+        assert_eq!(Addon::find("health"), None);
         assert_eq!(Addon::find("clipboard"), None);
         // Notifications left the add-ons after 0.2.24: it's on wherever Windows
         // lets the copy read notifications, and Settings' tabs row switches it off.
@@ -448,19 +434,20 @@ mod tests {
     }
 
     #[test]
-    fn pro_add_ons_are_removed_from_catalogue() {
-        for removed in ["ai", "ai_usage", "downloader", "notes", "meeting_notes", "ielts"] {
+    fn catalogue_contains_only_seven_free_add_ons() {
+        for removed in ["health", "oyenza", "ai", "ai_usage", "downloader", "notes", "meeting_notes", "ielts"] {
             assert!(ALL.iter().all(|a| a.id != removed), "ALL must not contain {removed}");
             assert_eq!(Addon::find(removed), None, "Addon::find({removed}) must be None");
         }
+        assert_eq!(ALL.len(), 7);
         let ids: Vec<&str> = ALL.iter().map(|a| a.id).collect();
-        assert_eq!(ids, ["sholat", "ja", "script", "system", "health", "stocks", "caffeine", "recorder"]);
+        assert_eq!(ids, ["sholat", "ja", "script", "system", "stocks", "caffeine", "recorder"]);
     }
 
     #[test]
     fn add_ons_are_listed_in_order_each_with_its_own_id() {
         let ids: Vec<&str> = ALL.iter().map(|a| a.id).collect();
-        assert_eq!(ids, ["sholat", "ja", "script", "system", "health", "stocks", "caffeine", "recorder"]);
+        assert_eq!(ids, ["sholat", "ja", "script", "system", "stocks", "caffeine", "recorder"]);
         for (i, a) in ALL.iter().enumerate() {
             // The key in settings.json and the folder's name.
             assert!(!a.id.is_empty() && a.id.bytes().all(|b| b.is_ascii_lowercase()), "{}", a.id);
