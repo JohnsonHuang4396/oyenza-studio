@@ -29,6 +29,7 @@ use crate::state::AppState;
 use crate::ui::{wid_n, Ui};
 use poni_core::addons::{self, Addon, Status};
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::tr;
 use poni_core::phonedrop::fmt_bytes;
 
 const INTRO_H: f32 = 18.0;
@@ -109,7 +110,11 @@ fn icon(a: &Addon) -> Icon {
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
-    let intro = "Each one stays off until you switch it on, and switching off deletes any download.";
+    let intro = tr(
+        st.locale(),
+        "Each one stays off until you switch it on, and switching off deletes any download.",
+        "所有扩展默认关闭，开启后按需启用；关闭时会自动清理已下载文件。",
+    );
     ui.c.text(intro, Rect::new(area.x, area.y, area.w, INTRO_H), &TextStyle::footnote().color(palette::TEXT_DIM));
     // The last row's hover wash meets the Pill card's rounded corners.
     let card = super::card::pill_card(st, area);
@@ -132,6 +137,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
 
 /// Returns true when the row was clicked. `card`: the Pill card (`card::pill_card`).
 fn addon_row(ui: &mut Ui, st: &AppState, r: Rect, i: usize, a: &Addon, card: Option<(Rect, f32)>) -> bool {
+    let locale = st.locale();
     let status = status(st, a);
     let accent = st.accent;
     let hit = Rect::new(r.x - ROW_BLEED, r.y + 2.0, r.w + 2.0 * ROW_BLEED, r.h - 4.0);
@@ -161,7 +167,7 @@ fn addon_row(ui: &mut Ui, st: &AppState, r: Rect, i: usize, a: &Addon, card: Opt
     // The size, while there is a choice to make.
     let mut text_right = edge - 16.0;
     if status == Status::Off {
-        let size = if a.downloads() { fmt_bytes(a.size()) } else { "Built in".to_string() };
+        let size = if a.downloads() { fmt_bytes(a.size()) } else { tr(locale, "Built in", "内置").to_string() };
         let style = TextStyle::footnote().color(palette::TEXT_DIM).right();
         let w = ui.c.measure(&size, &style, 200.0).0.ceil();
         ui.c.text(&size, Rect::new(edge - 10.0 - w, r.y, w, r.h), &style);
@@ -173,21 +179,22 @@ fn addon_row(ui: &mut Ui, st: &AppState, r: Rect, i: usize, a: &Addon, card: Opt
     let line_color = if status == Status::Failed { palette::ORANGE } else { palette::TEXT_DIM };
     // Screen recorder came on with the recorder, not by a click here: say so.
     let line = if a.id == addons::SCREEN_RECORDER.id && status == Status::Ready {
-        "On, since Oyenza Studio Recorder is installed".to_string()
+        tr(locale, "On, since Oyenza Studio Recorder is installed", "已开启（已安装 Oyenza Studio Recorder）").to_string()
     } else {
-        status.line(a, MAC)
+        status.line_for(a, MAC, locale)
     };
+    let title = a.title_for(locale);
     let bar_y = if one_line {
         // The name, then the line after it while there is room.
-        let title_w = ui.c.measure(a.title, &TextStyle::headline(), w.max(1.0)).0.ceil().min(w);
-        ui.c.text(a.title, Rect::new(x, r.y, title_w + 1.0, r.h), &TextStyle::headline());
+        let title_w = ui.c.measure(title, &TextStyle::headline(), w.max(1.0)).0.ceil().min(w);
+        ui.c.text(title, Rect::new(x, r.y, title_w + 1.0, r.h), &TextStyle::headline());
         let lx = x + title_w + LINE_GAP;
         if text_right > lx {
             ui.c.text(&line, Rect::new(lx, r.y, text_right - lx, r.h), &TextStyle::footnote().color(line_color));
         }
         r.bottom() - BAR_H - 1.0
     } else {
-        ui.c.text(a.title, Rect::new(x, r.y + 3.0 + dy, w, 20.0), &TextStyle::headline());
+        ui.c.text(title, Rect::new(x, r.y + 3.0 + dy, w, 20.0), &TextStyle::headline());
         ui.c.text(&line, Rect::new(x, r.y + 22.0 + dy, w, 17.0), &TextStyle::footnote().color(line_color));
         r.y + 40.0 + dy
     };

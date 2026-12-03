@@ -41,9 +41,10 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification, NSCursor, NSEvent, NSEventMask, NSMenu};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGContext;
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSTimer};
+use objc2_foundation::{NSLocale, NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSTimer};
 use poni_core::addons::{Status as AddonStatus, JAPANESE_READINGS, PRAYER_TIMES, SYSTEM};
 use poni_core::frametime::MotionStats;
+use poni_core::i18n::{resolve_system_locale, Locale};
 use poni_core::phonedrop::{Event as PhoneEvent, QrMatrix};
 use poni_core::geom::{palette, Color, Point, Rect};
 use poni_core::look::{Look, Material};
@@ -213,6 +214,13 @@ pub fn main_entry() -> i32 {
     pinfo!("started; running");
     nsapp.run();
     0
+}
+
+/// Read macOS's ordered preferred languages and resolve to a [`Locale`].
+fn detect_system_locale() -> Locale {
+    let langs = NSLocale::preferredLanguages();
+    let tags: Vec<String> = langs.iter().map(|s| s.to_string()).collect();
+    resolve_system_locale(&tags)
 }
 
 /// Hold a lock file for as long as Poni runs. `Err` = another copy holds it.
@@ -560,6 +568,7 @@ impl App {
         pinfo!("screen {}x{} pt at {}x, notch {:?}", screen.w, screen.h, screen.scale, screen.notch);
         let gfx = Gfx::new(screen.scale);
         let mut st = AppState::new(settings, store);
+        st.system_locale = detect_system_locale();
         st.now = clock::mono();
         st.local = clock::local_now();
         st.unix = clock::unix_now();
@@ -651,7 +660,7 @@ impl App {
         self.island.set_floating(self.gap_target(&self.mode));
         let g = self.geom_for(&self.mode);
         self.island.snap(g);
-        self.menubar = Some(MenuBar::add(self.mtm, &self.menu_settings(), self.st.pinned, services::login::status()));
+        self.menubar = Some(MenuBar::add(self.mtm, &self.menu_settings(), self.st.pinned, services::login::status(), self.st.locale()));
         self.st.power = services::power::query();
         services::power::watch(self.sink.clone());
         services::audio::start(self.sink.clone());
@@ -915,6 +924,12 @@ impl App {
         if let Some(s) = self.settings_ui.as_mut() {
             s.view.dirty = true;
         }
+        if before.language != self.st.settings.language {
+            self.refresh_menu();
+            settings_host::set_title(self.st.locale());
+            settings_host::redraw();
+            self.request_frame();
+        }
         if before.theme != self.st.settings.theme {
             self.st.accent = theme_accent(self.st.settings.theme);
             // The menu ticks the theme and lists its idle looks (the status
@@ -1026,6 +1041,7 @@ impl App {
             }
             None => {
                 let scale = settings_host::create(self.mtm);
+                settings_host::set_title(self.st.locale());
                 self.settings_ui = Some(SettingsUi { view: settings_window::View::new(section.unwrap_or(Section::General)), gfx: Gfx::new(scale), draw_ms: 0.0, draw_max_ms: 0.0, frame_t: None });
                 // Start at login's switch reads it.
                 self.st.ui.autostart = Some(services::login::status() == Login::On);
@@ -1198,8 +1214,9 @@ impl App {
     fn refresh_menu(&mut self) {
         let login = services::login::status();
         let s = self.menu_settings();
+        let locale = self.st.locale();
         if let Some(m) = self.menubar.as_mut() {
-            m.refresh(self.mtm, &s, self.st.pinned, login);
+            m.refresh(self.mtm, &s, self.st.pinned, login, locale);
         }
     }
 

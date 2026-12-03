@@ -8,6 +8,7 @@
 //! The apps' `services::addons` (one file, the Windows app's, which the Mac
 //! app runs too) does the downloading.
 
+use crate::i18n::Locale;
 use crate::phonedrop::fmt_bytes;
 use crate::settings::Settings;
 use crate::sha256;
@@ -68,17 +69,33 @@ pub struct Addon {
     /// Stable id: the key in settings.json and the folder's name.
     pub id: &'static str,
     pub title: &'static str,
+    pub title_zh: &'static str,
     /// What it does, in one line, for the Add-ons page.
     pub blurb: &'static str,
+    pub blurb_zh: &'static str,
     /// The same in the Mac app, where `blurb` gives Windows' reason (None:
     /// `blurb` there too).
     pub mac_blurb: Option<&'static str>,
+    pub mac_blurb_zh: Option<&'static str>,
     /// The release that holds this version of the files.
     pub tag: &'static str,
     pub files: &'static [AddonFile],
 }
 
 impl Addon {
+    pub const fn title_for(&self, locale: Locale) -> &'static str {
+        match locale {
+            Locale::En => self.title,
+            Locale::ZhCn => self.title_zh,
+        }
+    }
+
+    pub fn blurb_for(&self, locale: Locale, mac: bool) -> &'static str {
+        match locale {
+            Locale::En => self.mac_blurb.filter(|_| mac).unwrap_or(self.blurb),
+            Locale::ZhCn => self.mac_blurb_zh.filter(|_| mac).unwrap_or(self.blurb_zh),
+        }
+    }
     /// Every file together, in bytes.
     pub fn size(&self) -> u64 {
         self.files.iter().map(|f| f.size).sum()
@@ -117,8 +134,11 @@ impl Addon {
 pub const PRAYER_TIMES: Addon = Addon {
     id: "sholat",
     title: "Prayer times",
+    title_zh: "礼拜时间",
     blurb: "Today's times for your city and a reminder in the island.",
+    blurb_zh: "在灵动岛上查看所在城市的今日礼拜时间与提醒。",
     mac_blurb: None,
+    mac_blurb_zh: None,
     tag: "addon-sholat-3",
     files: &[
         AddonFile { name: "places.json", size: 79_687, sha256: "4d2e1cd6c277b97273f415cf0460579db143fe92ac88f6e4bddb79cdf8cbf69b", url: None },
@@ -141,8 +161,11 @@ pub const JA_READINGS_FILE: &str = "ja-readings.dic.zst";
 pub const JAPANESE_READINGS: Addon = Addon {
     id: "ja",
     title: "Japanese readings",
+    title_zh: "日语注音",
     blurb: "Romaji under kanji in Japanese lyrics, where Windows can't read them.",
+    blurb_zh: "在日语歌词的汉字下方显示罗马音注音。",
     mac_blurb: Some("Romaji under kanji in Japanese lyrics."),
+    mac_blurb_zh: None,
     tag: "addon-ja-1",
     files: &[
         AddonFile { name: JA_READINGS_FILE, size: 3_790_036, sha256: "4950e5e42a2a48ad50396304c6bfbb8f9a97b33947e147007943361d65d856c8", url: None },
@@ -156,8 +179,11 @@ pub const JAPANESE_READINGS: Addon = Addon {
 pub const SCRIPT_READER: Addon = Addon {
     id: "script",
     title: "Script reader",
+    title_zh: "提词器",
     blurb: "A teleprompter under your webcam, left out of screen shares.",
+    blurb_zh: "位于摄像头下方的灵动岛滚动提词器。",
     mac_blurb: Some("A teleprompter under your webcam."),
+    mac_blurb_zh: None,
     tag: "",
     files: &[],
 };
@@ -173,8 +199,11 @@ pub const SCRIPT_READER: Addon = Addon {
 pub const SYSTEM: Addon = Addon {
     id: "system",
     title: "System",
+    title_zh: "系统",
     blurb: "Live CPU, GPU, memory, drives, network and power, and the apps using them.",
+    blurb_zh: "实时查看 CPU、GPU、内存、磁盘、网络、电源及占用应用。",
     mac_blurb: None,
+    mac_blurb_zh: None,
     tag: "",
     files: &[],
 };
@@ -186,8 +215,11 @@ pub const SYSTEM: Addon = Addon {
 pub const STOCKS: Addon = Addon {
     id: "stocks",
     title: "Stocks",
+    title_zh: "行情",
     blurb: "The IHSG and up to 10 IDX stocks from oyenza.trade, 10 minutes behind IDX.",
+    blurb_zh: "查看 IHSG 与最多 10 只 IDX 股票行情（源自 oyenza.trade，延迟 10 分钟）。",
     mac_blurb: None,
+    mac_blurb_zh: None,
     tag: "",
     files: &[],
 };
@@ -200,8 +232,11 @@ pub const STOCKS: Addon = Addon {
 pub const CAFFEINE: Addon = Addon {
     id: "caffeine",
     title: "Caffeine",
+    title_zh: "咖啡因",
     blurb: "Add what you drink and see how much caffeine is still in you at bedtime, with a reminder before your last coffee.",
+    blurb_zh: "记录每日饮品并估算睡前体内剩余咖啡因，在当日末杯前提醒。",
     mac_blurb: None,
+    mac_blurb_zh: None,
     tag: "",
     files: &[],
 };
@@ -215,8 +250,11 @@ pub const CAFFEINE: Addon = Addon {
 pub const SCREEN_RECORDER: Addon = Addon {
     id: "recorder",
     title: "Screen recorder",
+    title_zh: "录屏",
     blurb: "Record your screen from the island, with Oyenza Studio Recorder.",
+    blurb_zh: "通过 Oyenza Studio Recorder 直接从灵动岛录制屏幕。",
     mac_blurb: None,
+    mac_blurb_zh: None,
     tag: "",
     files: &[],
 };
@@ -236,13 +274,28 @@ pub fn ja_switches_on(settings: &Settings, wants: bool) -> bool {
 /// want of Japanese readings, by where that add-on stands, and whether a
 /// click gets it (switches it on). None once it's in place.
 pub fn ja_offer(status: Status) -> Option<(String, bool)> {
-    match status {
-        Status::Off => Some((format!("Romaji for kanji: get Japanese readings ({})", fmt_bytes(JAPANESE_READINGS.size())), true)),
-        Status::Checking => Some(("Checking Japanese readings\u{2026}".to_string(), false)),
-        Status::Downloading { done, total } => Some((format!("Getting Japanese readings \u{b7} {} of {}", fmt_bytes(done), fmt_bytes(total)), false)),
-        Status::Waiting => Some(("Japanese readings download once you're online".to_string(), false)),
-        Status::Failed | Status::Unpinned => Some(("Japanese readings didn't download: see Add-ons".to_string(), false)),
-        Status::Ready => None,
+    ja_offer_for(status, Locale::En)
+}
+
+/// Localized variant of [`ja_offer`].
+pub fn ja_offer_for(status: Status, locale: Locale) -> Option<(String, bool)> {
+    match locale {
+        Locale::En => match status {
+            Status::Off => Some((format!("Romaji for kanji: get Japanese readings ({})", fmt_bytes(JAPANESE_READINGS.size())), true)),
+            Status::Checking => Some(("Checking Japanese readings\u{2026}".to_string(), false)),
+            Status::Downloading { done, total } => Some((format!("Getting Japanese readings \u{b7} {} of {}", fmt_bytes(done), fmt_bytes(total)), false)),
+            Status::Waiting => Some(("Japanese readings download once you're online".to_string(), false)),
+            Status::Failed | Status::Unpinned => Some(("Japanese readings didn't download: see Add-ons".to_string(), false)),
+            Status::Ready => None,
+        },
+        Locale::ZhCn => match status {
+            Status::Off => Some((format!("日语歌词注音：获取日语注音扩展（{}）", fmt_bytes(JAPANESE_READINGS.size())), true)),
+            Status::Checking => Some(("正在检查日语注音\u{2026}".to_string(), false)),
+            Status::Downloading { done, total } => Some((format!("正在获取日语注音 \u{b7} {} / {}", fmt_bytes(done), fmt_bytes(total)), false)),
+            Status::Waiting => Some(("联网后将自动下载日语注音".to_string(), false)),
+            Status::Failed | Status::Unpinned => Some(("日语注音下载失败：请查看扩展页".to_string(), false)),
+            Status::Ready => None,
+        },
     }
 }
 
@@ -276,16 +329,38 @@ impl Status {
 
     /// The line under the add-on's name; `mac`: in the Mac app.
     pub fn line(self, addon: &Addon, mac: bool) -> String {
-        let here = if mac { "this Mac" } else { "this PC" };
-        match self {
-            Status::Off => addon.mac_blurb.filter(|_| mac).unwrap_or(addon.blurb).to_string(),
-            Status::Checking => format!("Checking its files on {here}"),
-            Status::Downloading { done, total } => format!("Downloading · {} of {}", fmt_bytes(done), fmt_bytes(total)),
-            Status::Waiting => "No internet. It downloads by itself once you're back online.".to_string(),
-            Status::Ready if !addon.downloads() => "On".to_string(),
-            Status::Ready => format!("On · {} on {here}", fmt_bytes(addon.size())),
-            Status::Failed => "The download didn't come through right. Switch it off and on to try again.".to_string(),
-            Status::Unpinned => "This version can't get its files yet, so it stays off.".to_string(),
+        self.line_for(addon, mac, Locale::En)
+    }
+
+    /// Localized variant of [`Status::line`].
+    pub fn line_for(self, addon: &Addon, mac: bool, locale: Locale) -> String {
+        match locale {
+            Locale::En => {
+                let here = if mac { "this Mac" } else { "this PC" };
+                match self {
+                    Status::Off => addon.blurb_for(Locale::En, mac).to_string(),
+                    Status::Checking => format!("Checking its files on {here}"),
+                    Status::Downloading { done, total } => format!("Downloading · {} of {}", fmt_bytes(done), fmt_bytes(total)),
+                    Status::Waiting => "No internet. It downloads by itself once you're back online.".to_string(),
+                    Status::Ready if !addon.downloads() => "On".to_string(),
+                    Status::Ready => format!("On · {} on {here}", fmt_bytes(addon.size())),
+                    Status::Failed => "The download didn't come through right. Switch it off and on to try again.".to_string(),
+                    Status::Unpinned => "This version can't get its files yet, so it stays off.".to_string(),
+                }
+            }
+            Locale::ZhCn => {
+                let here = if mac { "此 Mac" } else { "此电脑" };
+                match self {
+                    Status::Off => addon.blurb_for(Locale::ZhCn, mac).to_string(),
+                    Status::Checking => format!("正在检查{here}上的文件"),
+                    Status::Downloading { done, total } => format!("下载中 · {} / {}", fmt_bytes(done), fmt_bytes(total)),
+                    Status::Waiting => "当前无网络，联网后将自动下载。".to_string(),
+                    Status::Ready if !addon.downloads() => "已开启".to_string(),
+                    Status::Ready => format!("已开启 · {}（{here}）", fmt_bytes(addon.size())),
+                    Status::Failed => "下载校验失败，请关闭后重新开启以重试。".to_string(),
+                    Status::Unpinned => "当前版本暂无法获取所需文件，保持关闭。".to_string(),
+                }
+            }
         }
     }
 
@@ -468,8 +543,11 @@ mod tests {
         const SOON: Addon = Addon {
             id: "soon",
             title: "Soon",
+            title_zh: "即将推出",
             blurb: "Not out yet.",
+            blurb_zh: "尚未发布。",
             mac_blurb: None,
+            mac_blurb_zh: None,
             tag: "addon-soon-1",
             files: &[
                 AddonFile { name: "tool.exe", size: 2_151_363, sha256: "2aeabf0092c3262d6b2609824418f7dd7ed1f1df939f73b2b15645230cac0d77", url: None },
@@ -526,13 +604,43 @@ mod tests {
         const BIG: Addon = Addon {
             id: "big",
             title: "Big",
+            title_zh: "大型扩展",
             blurb: "Big tools.",
+            blurb_zh: "大型工具。",
             mac_blurb: None,
+            mac_blurb_zh: None,
             tag: "addon-big-1",
             files: &[AddonFile { name: "big.exe", size: 30_100_000, sha256: "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d", url: None }],
         };
         assert_eq!(fmt_bytes(BIG.size()), "30 MB", "its size on the page while it's off");
         assert_eq!(Status::Downloading { done: 12_345_678, total: BIG.size() }.line(&BIG, false), "Downloading · 12 MB of 30 MB");
         assert_eq!(Status::Ready.line(&BIG, false), "On · 30 MB on this PC");
+    }
+
+    #[test]
+    fn seven_retained_addons_have_glossary_aligned_bilingual_titles_and_blurbs() {
+        let expected = [
+            ("sholat", "Prayer times", "礼拜时间"),
+            ("ja", "Japanese readings", "日语注音"),
+            ("script", "Script reader", "提词器"),
+            ("system", "System", "系统"),
+            ("stocks", "Stocks", "行情"),
+            ("caffeine", "Caffeine", "咖啡因"),
+            ("recorder", "Screen recorder", "录屏"),
+        ];
+        assert_eq!(ALL.len(), expected.len());
+        for (addon, (id, en, zh)) in ALL.iter().zip(expected) {
+            assert_eq!(addon.id, id);
+            assert_eq!(addon.title_for(Locale::En), en);
+            assert_eq!(addon.title_for(Locale::ZhCn), zh);
+            let en_blurb = addon.blurb_for(Locale::En, true);
+            let zh_blurb = addon.blurb_for(Locale::ZhCn, true);
+            assert!(!en_blurb.is_empty() && !zh_blurb.is_empty());
+            assert_ne!(en_blurb, zh_blurb);
+        }
+        assert_eq!(Status::Ready.line_for(&SCRIPT_READER, true, Locale::ZhCn), "已开启");
+        assert!(Status::Downloading { done: 500_000, total: PRAYER_TIMES.size() }.line_for(&PRAYER_TIMES, true, Locale::ZhCn).contains("下载中"));
+        assert!(ja_offer_for(Status::Off, Locale::ZhCn).is_some_and(|(s, click)| s.contains("日语注音") && click));
+        assert_eq!(ja_offer_for(Status::Ready, Locale::ZhCn), None);
     }
 }

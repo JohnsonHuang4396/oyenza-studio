@@ -30,8 +30,9 @@ use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, Input, Ui};
-use poni_core::datetime::{fmt_clock, fmt_date_short};
+use poni_core::datetime::{fmt_clock, fmt_date_short_for};
 use poni_core::geom::{lerp, palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 
 /// Height of the header band (tabs + clock) above the page content. The
 /// header row itself is a fixed 36 DIPs ([`header_rect`]); the rest is the
@@ -122,22 +123,22 @@ impl PageKind {
         Self::ALL.into_iter().find(|p| p.key().eq_ignore_ascii_case(s)).unwrap_or(PageKind::Media)
     }
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self, locale: Locale) -> &'static str {
         match self {
-            PageKind::Media => "Music",
-            PageKind::Focus => "Focus",
-            PageKind::Shelf => "Shelf",
-            PageKind::Tasks => "Tasks",
-            PageKind::Today => "Today",
-            PageKind::System => "System",
-            PageKind::Script => "Script",
-            PageKind::Record => "Record",
-            PageKind::Prayer => "Prayer",
-            PageKind::Stocks => "Stocks",
-            PageKind::Caffeine => "Caffeine",
-            PageKind::Notifications => "Notifications",
-            PageKind::Addons => "Add-ons",
-            PageKind::Settings => "Settings",
+            PageKind::Media => tr(locale, "Music", "音乐"),
+            PageKind::Focus => tr(locale, "Focus", "专注"),
+            PageKind::Shelf => tr(locale, "Shelf", "暂存架"),
+            PageKind::Tasks => tr(locale, "Tasks", "待办"),
+            PageKind::Today => tr(locale, "Today", "今日"),
+            PageKind::System => tr(locale, "System", "系统"),
+            PageKind::Script => tr(locale, "Script", "提词器"),
+            PageKind::Record => tr(locale, "Record", "录屏"),
+            PageKind::Prayer => tr(locale, "Prayer", "礼拜时间"),
+            PageKind::Stocks => tr(locale, "Stocks", "行情"),
+            PageKind::Caffeine => tr(locale, "Caffeine", "咖啡因"),
+            PageKind::Notifications => tr(locale, "Notifications", "通知"),
+            PageKind::Addons => tr(locale, "Add-ons", "扩展"),
+            PageKind::Settings => tr(locale, "Settings", "设置"),
         }
     }
 
@@ -451,11 +452,11 @@ pub(crate) struct Tip {
 }
 
 /// Tab slots (x, width) of `tabs`, with `active` showing its label.
-fn tab_layout(ui: &mut Ui, x0: f32, tabs: &[PageKind], active: PageKind, label_st: &TextStyle, scale: f32) -> Vec<(f32, f32)> {
+fn tab_layout(ui: &mut Ui, x0: f32, tabs: &[PageKind], active: PageKind, label_st: &TextStyle, scale: f32, locale: Locale) -> Vec<(f32, f32)> {
     let mut x = x0;
     tabs.iter()
         .map(|&p| {
-            let w = if p == active { snap(TAB_LABEL_X + ui.c.measure(p.title(), label_st, 200.0).0 + TAB_LABEL_END, scale) } else { TAB_W };
+            let w = if p == active { snap(TAB_LABEL_X + ui.c.measure(p.title(locale), label_st, 200.0).0 + TAB_LABEL_END, scale) } else { TAB_W };
             let slot = (snap(x, scale), w);
             x += w + TAB_GAP;
             slot
@@ -467,14 +468,15 @@ fn tab_layout(ui: &mut Ui, x0: f32, tabs: &[PageKind], active: PageKind, label_s
 /// the tabs re-flow, the selection pill slides and the labels cross-fade.
 /// Returns the hover label to paint once the page is drawn.
 pub(crate) fn draw_header(ui: &mut Ui, st: &mut AppState, r: Rect, page: PageKind, tr: Option<PageTransition>) -> Option<Tip> {
+    let locale = st.locale();
     let scale = ui.c.scale().max(0.5);
     let cy = r.center().y;
     let label_st = TextStyle::body().weight(Weight::Semibold);
     let from = tr.map_or(page, |t| t.from);
     let e = tr.map_or(1.0, |t| ease_out_cubic(t.t / TABS_END));
     let row = self::tabs(st);
-    let lay_from = tab_layout(ui, r.x, &row, from, &label_st, scale);
-    let lay_to = if from == page { lay_from.clone() } else { tab_layout(ui, r.x, &row, page, &label_st, scale) };
+    let lay_from = tab_layout(ui, r.x, &row, from, &label_st, scale, locale);
+    let lay_to = if from == page { lay_from.clone() } else { tab_layout(ui, r.x, &row, page, &label_st, scale, locale) };
     let tabs: Vec<Rect> =
         (0..row.len()).map(|i| Rect::new(lerp(lay_from[i].0, lay_to[i].0, e), cy - TAB_H / 2.0, lerp(lay_from[i].1, lay_to[i].1, e), TAB_H)).collect();
     // A page that isn't in the row (Oyenza right after signing out) counts as the first tab.
@@ -511,10 +513,10 @@ pub(crate) fn draw_header(ui: &mut Ui, st: &mut AppState, r: Rect, page: PageKin
         }
     }
     if from.tabbed() && (fi != pi || !page.tabbed()) {
-        draw_tab_label(ui, from, tabs[fi], &label_st, 1.0 - e);
+        draw_tab_label(ui, from, tabs[fi], &label_st, 1.0 - e, locale);
     }
     if page.tabbed() {
-        draw_tab_label(ui, page, tabs[pi], &label_st, e);
+        draw_tab_label(ui, page, tabs[pi], &label_st, e, locale);
     }
 
     // Right side: the clock ends on the content column's right edge (where
@@ -529,7 +531,7 @@ pub(crate) fn draw_header(ui: &mut Ui, st: &mut AppState, r: Rect, page: PageKin
 
     let shows_date = |p: PageKind| if p == PageKind::Today { 0.0 } else { 1.0 };
     let date_k = lerp(shows_date(from), shows_date(page), e);
-    let date = fmt_date_short(&st.local);
+    let date = fmt_date_short_for(&st.local, locale);
     let date_st = TextStyle::footnote().color(palette::TEXT_DIM).right();
     let dw = ui.c.measure(&date, &date_st, 200.0).0;
     let date_left = left - DATE_GAP - dw;
@@ -603,18 +605,18 @@ pub(crate) fn draw_header(ui: &mut Ui, st: &mut AppState, r: Rect, page: PageKin
         return None;
     }
     let text = match row.get(slot) {
-        Some(p) => p.title(),
-        None if slot == GEAR_SLOT && page == PageKind::Settings => "Close settings",
-        None if slot == GEAR_SLOT => "Settings",
-        None if st.pinned => "Unpin",
-        None => "Keep open",
+        Some(p) => p.title(locale),
+        None if slot == GEAR_SLOT && page == PageKind::Settings => locale.pick("Close settings", "关闭设置"),
+        None if slot == GEAR_SLOT => locale.pick("Settings", "设置"),
+        None if st.pinned => locale.pick("Unpin", "取消固定"),
+        None => locale.pick("Keep open", "保持展开"),
     };
     Some(Tip { anchor, text, alpha })
 }
 
 /// A tab's label, faded by `alpha` and cut (not ellipsized) at the tab's
 /// current right edge while the tab is narrower than its settled width.
-fn draw_tab_label(ui: &mut Ui, p: PageKind, tab: Rect, st: &TextStyle, alpha: f32) {
+fn draw_tab_label(ui: &mut Ui, p: PageKind, tab: Rect, st: &TextStyle, alpha: f32, locale: Locale) {
     if alpha <= 0.01 {
         return;
     }
@@ -623,12 +625,13 @@ fn draw_tab_label(ui: &mut Ui, p: PageKind, tab: Rect, st: &TextStyle, alpha: f3
     if avail <= 0.5 {
         return;
     }
-    let lw = ui.c.measure(p.title(), st, 200.0).0;
+    let title = p.title(locale);
+    let lw = ui.c.measure(title, st, 200.0).0;
     let cut = avail < lw + 1.0;
     if cut {
         ui.c.clip(Rect::new(lx, tab.y, avail, tab.h));
     }
-    ui.c.with_alpha(alpha, |c| c.text(p.title(), Rect::new(lx, tab.y, lw + 2.0, tab.h), st));
+    ui.c.with_alpha(alpha, |c| c.text(title, Rect::new(lx, tab.y, lw + 2.0, tab.h), st));
     if cut {
         ui.c.unclip();
     }

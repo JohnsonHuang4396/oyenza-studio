@@ -11,6 +11,7 @@ use objc2_app_kit::{
 use objc2_core_foundation::CGFloat;
 use objc2_core_graphics::{CGBlendMode, CGContext};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSSize, NSString};
+use poni_core::i18n::{tr, Locale};
 use poni_core::settings::{IdleStyle, Settings, Theme};
 use std::cell::RefCell;
 
@@ -56,73 +57,100 @@ fn item(label: &str, cmd: MenuCmd, checked: bool) -> MenuItem {
 
 /// Move island to the centre shows while `s.island_x` is set (the app
 /// passes it only where the island moves).
-pub fn menu_items(s: &Settings, pinned: bool, login: Login, recorder: bool) -> Vec<MenuItem> {
-    let theme = |label: &str, t: Theme| item(label, MenuCmd::SetTheme(t), s.theme == t);
-    let fullscreen = |label: &str, hide: bool| item(label, MenuCmd::SetHideFullscreen(hide), s.hide_in_fullscreen == hide);
+pub fn menu_items(s: &Settings, pinned: bool, login: Login, recorder: bool, locale: Locale) -> Vec<MenuItem> {
+    let theme = |en: &str, zh: &str, t: Theme| item(tr(locale, en, zh), MenuCmd::SetTheme(t), s.theme == t);
+    let fullscreen = |en: &str, zh: &str, hide: bool| item(tr(locale, en, zh), MenuCmd::SetHideFullscreen(hide), s.hide_in_fullscreen == hide);
     // The theme's own idle looks (the status bar is Pill's), the one it
     // draws ticked: outside Pill a picked status bar shows as the clock.
     let shown = crate::pill::status::shown(s.theme, s.idle_style);
     let style = |st: IdleStyle| {
         let label = match st {
-            IdleStyle::Clock => "Clock",
+            IdleStyle::Clock => tr(locale, "Clock", "时钟"),
             // In the Oyen theme the eyes are Oyen's own.
             IdleStyle::Eyes if s.theme == Theme::Oyen => "Oyen",
-            IdleStyle::Eyes => "Eyes",
-            IdleStyle::Minimal => "Minimal",
-            IdleStyle::Hidden => "Hidden until hover",
-            IdleStyle::Status => "Status bar",
+            IdleStyle::Eyes => tr(locale, "Eyes", "眼睛"),
+            IdleStyle::Minimal => tr(locale, "Minimal", "极简"),
+            IdleStyle::Hidden => tr(locale, "Hidden until hover", "悬停前隐藏"),
+            IdleStyle::Status => tr(locale, "Status bar", "状态栏"),
         };
         item(label, MenuCmd::SetIdleStyle(st), shown == st)
     };
+    let about_label = match locale {
+        Locale::En => crate::version::about_label(),
+        Locale::ZhCn => format!("关于 Oyenza Studio {}", crate::version::VERSION),
+    };
     let mut items = vec![
-        MenuItem::Item { label: "Advanced settings…".into(), cmd: MenuCmd::ShowSettings, checked: false, key: "," },
+        MenuItem::Item { label: tr(locale, "Advanced settings…", "高级设置…").into(), cmd: MenuCmd::ShowSettings, checked: false, key: "," },
         MenuItem::Separator,
-        item("Keep island open", MenuCmd::TogglePinned, pinned),
+        item(tr(locale, "Keep island open", "保持灵动岛展开"), MenuCmd::TogglePinned, pinned),
         MenuItem::Sub {
-            label: "Theme".into(),
-            items: vec![theme("Classic", Theme::Classic), theme("Oyen", Theme::Oyen), theme("Glass", Theme::Glass), theme("Pill", Theme::Pill), theme("Diorama", Theme::Diorama)],
+            label: tr(locale, "Theme", "主题").into(),
+            items: vec![
+                theme("Classic", "经典", Theme::Classic),
+                theme("Oyen", "Oyen", Theme::Oyen),
+                theme("Glass", "玻璃", Theme::Glass),
+                theme("Pill", "胶囊", Theme::Pill),
+                theme("Diorama", "像素微景", Theme::Diorama),
+            ],
         },
-        MenuItem::Sub { label: "Idle look".into(), items: crate::pill::status::looks(s.theme).iter().map(|l| style(*l)).collect() },
-        item("Synced lyrics", MenuCmd::ToggleLyrics, s.lyrics),
-        item("Lyrics pronunciation (romaji, pinyin, Korean)", MenuCmd::TogglePronunciation, s.lyrics_pronunciation),
-        apple_music_menu(),
-        item("Sounds", MenuCmd::ToggleSounds, s.sounds),
-        MenuItem::Sub { label: "In full-screen apps".into(), items: vec![fullscreen("Hide", true), fullscreen("Stay on top", false)] },
+        MenuItem::Sub { label: tr(locale, "Idle look", "待机外观").into(), items: crate::pill::status::looks(s.theme).iter().map(|l| style(*l)).collect() },
+        item(tr(locale, "Synced lyrics", "同步歌词"), MenuCmd::ToggleLyrics, s.lyrics),
+        item(
+            tr(locale, "Lyrics pronunciation (romaji, pinyin, Korean)", "歌词注音（罗马音、拼音、韩语）"),
+            MenuCmd::TogglePronunciation,
+            s.lyrics_pronunciation,
+        ),
+        apple_music_menu(locale),
+        item(tr(locale, "Sounds", "提示音"), MenuCmd::ToggleSounds, s.sounds),
+        MenuItem::Sub {
+            label: tr(locale, "In full-screen apps", "全屏应用内").into(),
+            items: vec![fullscreen("Hide", "隐藏", true), fullscreen("Stay on top", "保持置顶", false)],
+        },
         match login {
-            Login::NeedsApproval => item("Start at login (allow in System Settings)", MenuCmd::ToggleLogin, false),
-            Login::On => item("Start at login", MenuCmd::ToggleLogin, true),
-            _ => item("Start at login", MenuCmd::ToggleLogin, false),
+            Login::NeedsApproval => item(tr(locale, "Start at login (allow in System Settings)", "登录时启动（请在系统设置中允许）"), MenuCmd::ToggleLogin, false),
+            Login::On => item(tr(locale, "Start at login", "登录时启动"), MenuCmd::ToggleLogin, true),
+            _ => item(tr(locale, "Start at login", "登录时启动"), MenuCmd::ToggleLogin, false),
         },
         MenuItem::Separator,
-        item("Open settings file", MenuCmd::OpenSettings, false),
-        item("Reload settings", MenuCmd::ReloadSettings, false),
-        item("Open data folder", MenuCmd::OpenDataFolder, false),
-        item(&crate::version::about_label(), MenuCmd::About, false),
+        item(tr(locale, "Open settings file", "打开设置文件"), MenuCmd::OpenSettings, false),
+        item(tr(locale, "Reload settings", "重新加载设置"), MenuCmd::ReloadSettings, false),
+        item(tr(locale, "Open data folder", "打开数据文件夹"), MenuCmd::OpenDataFolder, false),
+        item(&about_label, MenuCmd::About, false),
         MenuItem::Separator,
-        MenuItem::Item { label: "Quit Oyenza Studio".into(), cmd: MenuCmd::Quit, checked: false, key: "q" },
+        MenuItem::Item { label: tr(locale, "Quit Oyenza Studio", "退出 Oyenza Studio").into(), cmd: MenuCmd::Quit, checked: false, key: "q" },
     ];
     // Only while the island sits off the middle, under Keep island open.
     if s.island_x.is_some() {
         let at = items.iter().position(|i| matches!(i, MenuItem::Item { cmd: MenuCmd::TogglePinned, .. })).map_or(items.len(), |i| i + 1);
-        items.insert(at, item("Move island to the centre", MenuCmd::CentreIsland, false));
+        items.insert(at, item(tr(locale, "Move island to the centre", "将灵动岛移回居中"), MenuCmd::CentreIsland, false));
     }
     // Only once the separate recorder app is installed: until then the
     // island doesn't mention recording at all.
     if recorder {
-        items.splice(0..0, [item("Record this screen", MenuCmd::RecordScreen, false), MenuItem::Separator]);
+        items.splice(0..0, [item(tr(locale, "Record this screen", "录制此屏幕"), MenuCmd::RecordScreen, false), MenuItem::Separator]);
     }
     items
 }
 
 /// Opt-in lyrics from Apple Music with the person's own token.
-fn apple_music_menu() -> MenuItem {
+fn apple_music_menu(locale: Locale) -> MenuItem {
     let on = crate::paths::apple_music_token_path().exists();
-    let mut items = vec![item("Use token from clipboard", MenuCmd::AppleMusicToken, false), item("How to get the token", MenuCmd::AppleMusicHelp, false)];
+    let mut items = vec![
+        item(tr(locale, "Use token from clipboard", "使用剪贴板中的令牌"), MenuCmd::AppleMusicToken, false),
+        item(tr(locale, "How to get the token", "如何获取令牌"), MenuCmd::AppleMusicHelp, false),
+    ];
     if on {
         items.push(MenuItem::Separator);
-        items.push(item("Remove token", MenuCmd::AppleMusicForget, false));
+        items.push(item(tr(locale, "Remove token", "移除令牌"), MenuCmd::AppleMusicForget, false));
     }
-    MenuItem::Sub { label: if on { "Apple Music lyrics: on".into() } else { "Apple Music lyrics".into() }, items }
+    MenuItem::Sub {
+        label: if on {
+            tr(locale, "Apple Music lyrics: on", "Apple Music 歌词：已开启").into()
+        } else {
+            tr(locale, "Apple Music lyrics", "Apple Music 歌词").into()
+        },
+        items,
+    }
 }
 
 define_class!(
@@ -169,7 +197,7 @@ pub struct MenuBar {
 }
 
 impl MenuBar {
-    pub fn add(mtm: MainThreadMarker, s: &Settings, pinned: bool, login: Login) -> MenuBar {
+    pub fn add(mtm: MainThreadMarker, s: &Settings, pinned: bool, login: Login, locale: Locale) -> MenuBar {
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         if let Some(button) = item.button(mtm) {
             match mark_image(mtm) {
@@ -179,15 +207,15 @@ impl MenuBar {
             button.setToolTip(Some(&NSString::from_str(&format!("Oyenza Studio {}", crate::version::VERSION))));
         }
         let target: Retained<MenuTarget> = unsafe { objc2::msg_send![MenuTarget::alloc(mtm), init] };
-        let menu = build(mtm, &target, &menu_items(s, pinned, login, crate::services::recorder::installed()));
+        let menu = build(mtm, &target, &menu_items(s, pinned, login, crate::services::recorder::installed(), locale));
         item.setMenu(Some(&menu));
         ITEM.with(|i| *i.borrow_mut() = Some(item.clone()));
         MenuBar { item, target, menu }
     }
 
     /// Rebuild the menu (ticks follow the settings).
-    pub fn refresh(&mut self, mtm: MainThreadMarker, s: &Settings, pinned: bool, login: Login) {
-        self.menu = build(mtm, &self.target, &menu_items(s, pinned, login, crate::services::recorder::installed()));
+    pub fn refresh(&mut self, mtm: MainThreadMarker, s: &Settings, pinned: bool, login: Login, locale: Locale) {
+        self.menu = build(mtm, &self.target, &menu_items(s, pinned, login, crate::services::recorder::installed(), locale));
         self.item.setMenu(Some(&self.menu));
     }
 }
@@ -262,4 +290,62 @@ fn mark_image(mtm: MainThreadMarker) -> Option<Retained<NSImage>> {
     img.setTemplate(true);
     let _ = mtm;
     Some(img)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn find_label(items: &[MenuItem], target: MenuCmd) -> Option<&str> {
+        for item in items {
+            match item {
+                MenuItem::Item { label, cmd, .. } if *cmd == target => return Some(label.as_str()),
+                MenuItem::Sub { items, .. } => {
+                    if let Some(found) = find_label(items, target) {
+                        return Some(found);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    fn find_sub_label(items: &[MenuItem], child_cmd: MenuCmd) -> Option<&str> {
+        for item in items {
+            if let MenuItem::Sub { label, items } = item {
+                if find_label(items, child_cmd).is_some() {
+                    return Some(label.as_str());
+                }
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn menu_items_switch_labels_between_en_and_zh_cn() {
+        let mut s = Settings::default();
+        s.island_x = Some(0.25);
+        let en = menu_items(&s, false, Login::Off, true, Locale::En);
+        let zh = menu_items(&s, false, Login::Off, true, Locale::ZhCn);
+
+        assert_eq!(find_label(&en, MenuCmd::ShowSettings), Some("Advanced settings…"));
+        assert_eq!(find_label(&zh, MenuCmd::ShowSettings), Some("高级设置…"));
+        assert_eq!(find_label(&en, MenuCmd::TogglePinned), Some("Keep island open"));
+        assert_eq!(find_label(&zh, MenuCmd::TogglePinned), Some("保持灵动岛展开"));
+        assert_eq!(find_label(&en, MenuCmd::CentreIsland), Some("Move island to the centre"));
+        assert_eq!(find_label(&zh, MenuCmd::CentreIsland), Some("将灵动岛移回居中"));
+        assert_eq!(find_label(&en, MenuCmd::RecordScreen), Some("Record this screen"));
+        assert_eq!(find_label(&zh, MenuCmd::RecordScreen), Some("录制此屏幕"));
+        assert_eq!(find_label(&en, MenuCmd::Quit), Some("Quit Oyenza Studio"));
+        assert_eq!(find_label(&zh, MenuCmd::Quit), Some("退出 Oyenza Studio"));
+
+        assert_eq!(find_sub_label(&en, MenuCmd::SetTheme(Theme::Classic)), Some("Theme"));
+        assert_eq!(find_sub_label(&zh, MenuCmd::SetTheme(Theme::Classic)), Some("主题"));
+        assert_eq!(find_label(&zh, MenuCmd::SetTheme(Theme::Classic)), Some("经典"));
+        assert_eq!(find_label(&zh, MenuCmd::SetTheme(Theme::Oyen)), Some("Oyen"));
+        assert_eq!(find_label(&zh, MenuCmd::SetTheme(Theme::Glass)), Some("玻璃"));
+        assert_eq!(find_label(&zh, MenuCmd::SetTheme(Theme::Pill)), Some("胶囊"));
+        assert_eq!(find_label(&zh, MenuCmd::SetTheme(Theme::Diorama)), Some("像素微景"));
+    }
 }

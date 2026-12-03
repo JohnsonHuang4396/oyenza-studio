@@ -30,6 +30,7 @@ use crate::ui::{wid, wid_n, CursorKind, Hit, Input, MouseButton, PillStyle, Ui, 
 use crate::version::VERSION;
 use poni_core::caffeine;
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::{tr, LanguagePreference};
 use poni_core::settings::{IdleStyle, MonitorChoice, PrayerFollow, PrayerSound, Theme};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -260,6 +261,7 @@ pub fn sections(st: &AppState) -> Vec<Section> {
 /// What a row changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
+    Language,
     Autostart,
     Sounds,
     Clock24,
@@ -437,9 +439,18 @@ fn offset_text(ms: i32) -> String {
 /// What `section` shows for `st`.
 pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
     let s = &st.settings;
+    let locale = st.locale();
     match section {
         Section::General => {
+            let lang_names: Vec<&'static str> = LanguagePreference::ALL.iter().map(|p| p.label(locale)).collect();
+            let lang_sel = LanguagePreference::ALL.iter().position(|p| *p == s.language);
             let mut rows = vec![
+                item(
+                    Key::Language,
+                    tr(locale, "Language", "语言"),
+                    Some(tr(locale, "Display language for the island, Settings and menu bar", "灵动岛、设置与菜单栏的显示语言")),
+                    Ctl::Choice(lang_names, lang_sel),
+                ),
                 item(Key::Autostart, AUTOSTART.0, Some(AUTOSTART.1), Ctl::Switch(st.ui.autostart)),
                 switch(Key::Sounds, "Sounds", Some("A soft sound for timers, drops and reminders"), s.sounds),
                 switch(Key::Clock24, "24-hour clock", None, s.use_24h),
@@ -502,7 +513,7 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
         Section::Tabs => {
             let pages = start_pages(st);
             let start = PageKind::from_key(&s.start_page);
-            let start_name = if pages.contains(&start) { start.title() } else { pages.first().map_or("Music", |p| p.title()) };
+            let start_name = if pages.contains(&start) { start.title(locale) } else { pages.first().map_or(tr(locale, "Music", "音乐"), |p| p.title(locale)) };
             let mut open = vec![switch(Key::RememberPage, "Open where you left off", Some("The page you last had open"), s.remember_page)];
             if !s.remember_page {
                 open.push(item(Key::StartPage, "Opens on", None, Ctl::Stepper(start_name.to_string())));
@@ -512,7 +523,7 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
                 .iter()
                 .map(|&p| {
                     let sub = (p == PageKind::Notifications).then_some("Messages from WhatsApp, Telegram and your phone");
-                    item(Key::Tab(p), p.title(), sub, Ctl::Switch(Some(!st.tab_hidden(p))))
+                    item(Key::Tab(p), p.title(locale), sub, Ctl::Switch(Some(!st.tab_hidden(p))))
                 })
                 .collect();
             vec![Block::Group(Some("When the island opens"), open), Block::Group(Some("Tabs in the island"), tabs), Block::Note("Add-ons' pages always have a tab while switched on.")]
@@ -663,6 +674,10 @@ pub fn apply(st: &mut AppState, key: Key, act: Act) {
     let s = &mut st.settings;
     let step = if let Act::Step(d) = act { d } else { 0 };
     match key {
+        Key::Language => match act {
+            Act::Pick(i) if i < LanguagePreference::ALL.len() => s.language = LanguagePreference::ALL[i],
+            _ => return,
+        },
         Key::Autostart => {
             if let Some(on) = st.ui.autostart {
                 st.cmd(Command::SetAutostart(!on));

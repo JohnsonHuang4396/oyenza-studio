@@ -10,6 +10,7 @@ use crate::pages::PageKind;
 use poni_core::addons::Status as AddonStatus;
 use poni_core::datetime::LocalDateTime;
 use poni_core::geom::{palette, Color};
+use poni_core::i18n::Locale;
 use poni_core::lrc::Lyrics;
 use poni_core::phonedrop::QrMatrix;
 use poni_core::pomodoro::Pomodoro;
@@ -496,6 +497,8 @@ pub struct RecView {
 pub struct AppState {
     pub settings: Settings,
     pub store: Store,
+    /// Detected macOS system locale (populated at launch from `NSLocale::preferredLanguages()`).
+    pub system_locale: Locale,
     /// Monotonic seconds at the current frame.
     pub now: f64,
     pub local: LocalDateTime,
@@ -567,6 +570,11 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// The active display locale resolved from `settings.language` and `system_locale`.
+    pub fn locale(&self) -> Locale {
+        self.settings.language.resolve(self.system_locale)
+    }
+
     /// The Shelf's phone panel keeps the open island from closing, only
     /// while the Shelf is the page on screen.
     pub fn phone_holds_island(&self) -> bool {
@@ -594,6 +602,7 @@ impl AppState {
         let mut st = Self {
             settings,
             store,
+            system_locale: Locale::En,
             now: 0.0,
             local: LocalDateTime::default(),
             unix: 0,

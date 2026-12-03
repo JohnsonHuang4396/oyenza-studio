@@ -12,12 +12,15 @@ use crate::state::AppState;
 use crate::ui::{wid, wid_n, Ui, PILL_SMALL};
 use crate::version::VERSION;
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::{tr, LanguagePreference};
 use poni_core::settings::{IdleStyle, Theme};
 
 /// Pickers under their labels (or a row each on a narrow island), then the
-/// switches and choices (three rows), the tabs, and under a line Advanced
-/// settings. Shorter than the System page (256), so the window keeps its size.
-const TABS_Y: f32 = SWITCHES_Y + ROWS as f32 * ROW_H;
+/// switches and choices (three rows), language, tabs, and under a line
+/// Advanced settings. Shorter than the System page (256), so the window keeps
+/// its size.
+const LANG_Y: f32 = SWITCHES_Y + ROWS as f32 * ROW_H;
+const TABS_Y: f32 = LANG_Y + ROW_H;
 const ADVANCED_Y: f32 = TABS_Y + ROW_H;
 const HEIGHT: f32 = ADVANCED_Y + ROW_H;
 const LABELS_Y: f32 = 4.0;
@@ -194,8 +197,19 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
             }
         }
     }
+    draw_language(ui, st, Rect::new(area.x, area.y + LANG_Y, area.w, ROW_H));
     draw_tabs(ui, st, Rect::new(area.x, area.y + TABS_Y, area.w, ROW_H));
     draw_advanced(ui, st, Rect::new(area.x, area.y + ADVANCED_Y, area.w, ROW_H), card);
+}
+
+fn draw_language(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let locale = st.locale();
+    let names: Vec<&str> = LanguagePreference::ALL.iter().map(|p| p.label(locale)).collect();
+    let sel = LanguagePreference::ALL.iter().position(|p| *p == st.settings.language).unwrap_or(0);
+    if let Some(i) = choice_row(ui, r, tr(locale, "Language", "语言"), "settings.language", &names, sel) {
+        st.settings.language = LanguagePreference::ALL[i];
+        st.cmd(Command::SaveSettings);
+    }
 }
 
 /// The last row, under a line: Advanced settings, the window with every
@@ -224,14 +238,16 @@ fn draw_advanced(ui: &mut Ui, st: &mut AppState, r: Rect, card: Option<(Rect, f3
 /// where the names don't fit. Notifications' chip shows only where the copy
 /// can read them, and switches the whole of it off, not just its tab.
 fn draw_tabs(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let locale = st.locale();
     let body = TextStyle::body();
-    let label_w = ui.c.measure("Tabs", &body, 200.0).0.ceil();
-    ui.c.text("Tabs", Rect::new(r.x, r.y, label_w + 1.0, r.h), &body);
+    let tabs_label = tr(locale, "Tabs", "页签");
+    let label_w = ui.c.measure(tabs_label, &body, 200.0).0.ceil();
+    ui.c.text(tabs_label, Rect::new(r.x, r.y, label_w + 1.0, r.h), &body);
     let chip_st = TextStyle::footnote().weight(Weight::Semibold);
     let pages = super::hideable_tabs(st);
     let gaps = CHIP_GAP * (pages.len() - 1) as f32;
     let full: Vec<f32> =
-        pages.iter().map(|p| (CHIP_PAD + CHIP_ICON + CHIP_ICON_GAP + ui.c.measure(p.title(), &chip_st, 200.0).0 + CHIP_PAD).ceil()).collect();
+        pages.iter().map(|p| (CHIP_PAD + CHIP_ICON + CHIP_ICON_GAP + ui.c.measure(p.title(locale), &chip_st, 200.0).0 + CHIP_PAD).ceil()).collect();
     let names = full.iter().sum::<f32>() + gaps <= r.w - label_w - 12.0;
     let widths: Vec<f32> = if names { full } else { vec![CHIP_H + 8.0; pages.len()] };
     let mut x = r.right() - widths.iter().sum::<f32>() - gaps;
@@ -262,7 +278,7 @@ fn draw_tabs(ui: &mut Ui, st: &mut AppState, r: Rect) {
         }
         if names {
             let tx = ix + CHIP_ICON + CHIP_ICON_GAP;
-            ui.c.text(p.title(), Rect::new(tx, c.y, (c.right() - tx).max(0.0), c.h), &chip_st.color(color));
+            ui.c.text(p.title(locale), Rect::new(tx, c.y, (c.right() - tx).max(0.0), c.h), &chip_st.color(color));
         }
     }
     if let Some(p) = flip {

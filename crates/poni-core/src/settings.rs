@@ -1,5 +1,6 @@
 //! User settings, stored as JSON next to the data store.
 
+use crate::i18n::LanguagePreference;
 use crate::pomodoro::PomodoroConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -66,6 +67,8 @@ pub struct Settings {
     #[serde(default = "version_zero")]
     pub settings_version: u32,
     pub theme: Theme,
+    #[serde(default)]
+    pub language: LanguagePreference,
     pub idle_style: IdleStyle,
     pub use_24h: bool,
     /// Delay before hover expands the island.
@@ -232,6 +235,7 @@ impl Default for Settings {
         Self {
             settings_version: SETTINGS_VERSION,
             theme: Theme::Classic,
+            language: LanguagePreference::Auto,
             idle_style: IdleStyle::Clock,
             use_24h: true,
             hover_delay_ms: 220,
@@ -688,5 +692,23 @@ mod tests {
         assert!(j.contains(r#""record":{"target":"area","camera":true,"microphone":false,"system_audio":true}"#), "{j}");
         let back: Settings = serde_json::from_str(&j).unwrap();
         assert_eq!(back.record, s.record);
+    }
+
+    #[test]
+    fn language_preference_defaults_to_auto_and_roundtrips() {
+        let old: Settings = serde_json::from_str(r#"{"theme":"classic"}"#).unwrap();
+        assert_eq!(old.language, LanguagePreference::Auto);
+        for (pref, wire) in [
+            (LanguagePreference::Auto, r#""language":"auto""#),
+            (LanguagePreference::En, r#""language":"en""#),
+            (LanguagePreference::ZhCn, r#""language":"zh-CN""#),
+        ] {
+            let s = Settings { language: pref, ..Settings::default() };
+            let j = serde_json::to_string(&s).unwrap();
+            assert!(j.contains(wire), "{pref:?}: {j}");
+            let back: Settings = serde_json::from_str(&j).unwrap();
+            assert_eq!(back.language, pref);
+            assert_eq!(back.sanitized().language, pref);
+        }
     }
 }

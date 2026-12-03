@@ -20,7 +20,8 @@ use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSBackingStoreType, NSEvent, NSEventModifierFlags,
     NSGraphicsContext, NSResponder, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowStyleMask, NSWindowTitleVisibility, NSWorkspace,
 };
-use objc2_foundation::{ns_string, NSArray, NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize};
+use objc2_foundation::{ns_string, NSArray, NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString};
+use poni_core::i18n::{tr, Locale};
 use objc2_quartz_core::{CADisplayLink, CAFrameRateRange};
 use std::cell::RefCell;
 
@@ -308,6 +309,20 @@ pub fn redraw_in(r: poni_core::geom::Rect) {
         if let Some(host) = h.borrow().as_ref() {
             let nr = NSRect::new(NSPoint::new(r.x as f64, r.y as f64), NSSize::new(r.w as f64, r.h as f64));
             host.view.setNeedsDisplayInRect(nr);
+        }
+    });
+}
+
+/// Localized window title for the Settings window.
+pub fn window_title(locale: Locale) -> &'static str {
+    tr(locale, "Oyenza Studio Advanced Settings", "Oyenza Studio 高级设置")
+}
+
+/// Update the open Settings window's title to match `locale`.
+pub fn set_title(locale: Locale) {
+    HOST.with(|h| {
+        if let Some(host) = h.borrow().as_ref() {
+            host.window.setTitle(&NSString::from_str(window_title(locale)));
         }
     });
 }
