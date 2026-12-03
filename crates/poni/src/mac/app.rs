@@ -2590,6 +2590,20 @@ impl App {
                 }
                 self.request_frame();
             }
+            ViewInput::KeyCmd(k) => {
+                if !self.text_focus {
+                    return None;
+                }
+                self.input.keys.push(k);
+                self.request_frame();
+            }
+            ViewInput::Ime(ev) => {
+                if !self.text_focus {
+                    return None;
+                }
+                self.input.ime.push(ev);
+                self.request_frame();
+            }
         }
         None
     }
@@ -2665,11 +2679,15 @@ impl App {
     }
 
     fn on_resign_key(&mut self) {
+        if window::is_ime_composing() {
+            return;
+        }
         // The person clicked elsewhere: the text field let go of the keyboard.
         self.pending.push(Deferred::ReleaseKeyboard);
         if self.text_focus {
             self.text_focus = false;
-            self.input.focused = None;
+            self.input.clear_focus();
+            window::sync_ime(false, None);
             self.maybe_schedule_collapse();
             self.request_frame();
         }
@@ -2832,6 +2850,7 @@ impl App {
     }
 
     fn focus_text(&mut self) {
+        window::sync_ime(self.input.ime_enabled, self.input.caret_rect);
         if self.text_focus {
             return;
         }
@@ -2840,7 +2859,8 @@ impl App {
     }
 
     fn blur_text(&mut self) {
-        self.input.focused = None;
+        self.input.clear_focus();
+        window::sync_ime(false, None);
         if !self.text_focus {
             return;
         }
@@ -3889,6 +3909,7 @@ impl App {
                 }
             }
         }
+        window::sync_ime(self.input.ime_enabled && self.input.focused.is_some(), self.input.caret_rect);
         self.input.end_frame();
         self.drawn = Drawn { repaint, anim, focus, live };
     }
