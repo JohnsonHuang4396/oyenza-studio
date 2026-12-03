@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Oyenza Studio · A living notch for Windows and Mac</title>
-<meta name="description" content="Oyenza Studio is a free, open-source living notch for Windows 10 and 11 and macOS 14 or later: music with synced lyrics, a focus timer, a file shelf your phone can drop into, tasks and your day, one hover away at the top of your screen.">
+<title>Oyenza Studio · A local-first living notch for macOS</title>
+<meta name="description" content="Oyenza Studio is a free, open-source, local-first living notch for macOS 14 or later: music with synced lyrics, a focus timer, a file shelf your phone can drop into, tasks and your local Today calendar, one hover away at the top of your screen.">
 <link rel="canonical" href="https://studio.oyenza.com/">
 <!-- Link previews (WhatsApp, X, LinkedIn, Facebook, Slack, Discord...). URLs are
      absolute because the networks read these tags without loading the page. The
@@ -14,16 +14,16 @@
 <meta property="og:site_name" content="Oyenza Studio">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://studio.oyenza.com/">
-<meta property="og:title" content="Oyenza Studio · A living notch for Windows and Mac">
-<meta property="og:description" content="A free, open-source island at the top of your screen, on Windows and Mac: music with synced lyrics, a focus timer, a file shelf your phone can drop into, tasks and your day, one hover away.">
+<meta property="og:title" content="Oyenza Studio · A local-first living notch for macOS">
+<meta property="og:description" content="A free, open-source, local-first island at the top of your Mac screen: music with synced lyrics, a focus timer, a file shelf your phone can drop into, tasks and Today, one hover away.">
 <meta property="og:image" content="https://studio.oyenza.com/assets/share/oyenza-studio-share.jpg?v=1">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Oyenza Studio island hanging from the top of the screen, open on the Music page with synced lyrics, and Oyen the cat peeking over the island.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Oyenza Studio · A living notch for Windows and Mac">
-<meta name="twitter:description" content="A free, open-source island at the top of your screen, on Windows and Mac: music with synced lyrics, a focus timer, a file shelf your phone can drop into, tasks and your day, one hover away.">
+<meta name="twitter:title" content="Oyenza Studio · A local-first living notch for macOS">
+<meta name="twitter:description" content="A free, open-source, local-first island at the top of your Mac screen: music with synced lyrics, a focus timer, a file shelf your phone can drop into, tasks and Today, one hover away.">
 <meta name="twitter:image" content="https://studio.oyenza.com/assets/share/oyenza-studio-share.jpg?v=1">
 <meta name="twitter:image:alt" content="The Oyenza Studio island hanging from the top of the screen, open on the Music page with synced lyrics, and Oyen the cat peeking over the island.">
 <meta name="theme-color" content="#ffffff">
@@ -322,8 +322,6 @@ main { container-type: inline-size; }
 .news-visual.top > img { position: absolute; top: 0; width: 150%; max-width: none; max-height: none; }
 .news-visual.top.left > img { left: 7%; }
 .news-visual.top.right > img { right: 7%; width: 190%; }
-/* Live words: a little smaller, so the lines of words fit the card whole. */
-.news-visual.top.left.words > img { left: 3%; width: 122%; }
 .mac-alert { width: 258px; display: grid; justify-items: center; gap: 10px; padding: 20px 18px 16px; border-radius: 16px; background: rgba(246, 246, 246, 0.95); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.3); text-align: center; font: 600 12.5px/1.35 var(--font-text); letter-spacing: -0.01em; color: #1d1d1f; }
 .mac-alert img { width: 52px; height: 52px; }
 .mac-alert-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 4px; font-weight: 500; }
@@ -566,33 +564,6 @@ main { container-type: inline-size; }
 .send-or { margin-top: 8px; font-weight: 400; }
 .sent-note { margin-top: 10px; color: var(--ink); }
 
-/* ---------- pricing: Free, and Pro before it can be bought (no buy button until it can) */
-.price-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.price-card { border-radius: var(--r); background: var(--alt); padding: 40px 40px 36px; display: flex; flex-direction: column; gap: 12px; }
-.price-card h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.price-card .soon { font: 600 12px/1 var(--font-text); letter-spacing: 0; color: var(--new); background: #fff1e5; padding: 6px 10px; border-radius: 980px; }
-.price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
-.price b { font: 600 48px/1.08349 var(--font-display); letter-spacing: -0.003em; color: var(--ink); }
-.price-list { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 12px; }
-.price-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; }
-.price-list .ico { margin-top: 3px; color: var(--blue); stroke-width: 2.2; }
-.price-list .soon { display: inline-block; margin-left: 4px; padding: 4px 8px; vertical-align: 1px; }
-/* The button sits at the bottom, level with the end of the taller card. */
-.price-card .btn { align-self: flex-start; margin-top: auto; }
-.price-strip { border-radius: 14px; margin-top: 4px; }
-/* Each Pro feature is a row that opens what it does, so people know before they buy. */
-.pro-feats { list-style: none; margin: 8px -12px 0; padding: 0; display: grid; gap: 2px; }
-.pro-feat { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 26px; gap: 14px; align-items: center; padding: 12px; border-radius: 14px; transition: background-color 0.2s var(--ease); }
-.pro-feat:hover { background: rgba(0, 0, 0, 0.05); }
-.pro-feat:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.pro-feat b { display: block; color: var(--ink); font-weight: 600; }
-.pro-feat i { width: 26px; height: 26px; border-radius: 50%; background: #333336; color: #fff; display: grid; place-items: center; }
-.pro-feat i .ico { width: 13px; height: 13px; stroke-width: 2.4; }
-.sheet-shot { position: relative; isolation: isolate; overflow: hidden; border-radius: 18px; padding-bottom: 20px; margin: 6px 0 4px; }
-/* The island runs on past the frame: only its top part is the picture. */
-.sheet-shot.cut { padding-bottom: 0; }
-.price-facts { margin-top: 20px; }
-
 .foot { background: var(--alt); padding: 0 0 calc(40px + env(safe-area-inset-bottom, 0px)); }
 .foot .content { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; font: 400 12px/1.33337 var(--font-text); letter-spacing: -0.01em; color: var(--gray); }
 .foot .grow { flex: 1 1 auto; }
@@ -800,38 +771,35 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   </div>
   <nav class="side-list" id="sideList" aria-label="Chapters">
     <div class="side-sec">
-      <a class="side-item side-dl" data-download="bar" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Setup.exe" data-nospy><i class="ic"><svg class="ico"><use href="#i-download"/></svg></i><span data-download-label>Download for Windows</span></a>
+      <a class="side-item side-dl" data-download="bar" data-release="mac-link" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Mac.dmg" data-nospy><i class="ic"><svg class="ico"><use href="#i-download"/></svg></i><span data-download-label>Download for Mac</span></a>
     </div>
     <div class="side-sec">
       <p class="side-group">Overview</p>
-      <a class="side-item" href="#top" data-k="home start download hero notch island"><i class="ic" style="--c:#1d1d1f"><svg class="ico"><use href="#i-screen"/></svg></i><span>A living notch</span></a>
-      <a class="side-item" href="#new" data-k="new release 0.2.31 latest changes live words meeting notes words as people talk live transcript transcription real-time realtime captions soniox speech-to-text notes page switch 0.2.30 caffeine coffee kopi espresso americano latte cappuccino flat white mocha es kopi susu shots beans arabica blend robusta decaf kopi tubruk instant sachet filter cold brew tea green tea energy drink cola your own mg last call bedtime sleep reminder half-life day limit 0.2.29 slide the glass ball drag hand day night switch sunset dusk diorama long pill as long as a notch lamp post bushes fence whole island matches frame cream indigo open card notices 0.2.28 prayer times kemenag muhammadiyah khgt kalender hijriah global tunggal hijri date tanggal hijriah majelis tarjih subuh 18 isbat ramadan syawal 0.2.27 diorama fifth look theme pixel art house tree cat sky day night dawn golden hour sunset sunrise moon stars glass ball resting pill see what pro brings studio pro add-ons every pro feature ai usage claude ultra 10x max 20x clearer adzan azan athan adhan prayer times sound recording antigravity agy ai tab mac top bar mydockfinder menu bar over notifications store tabs phone drop double tap zoom move the island drag along the top edge left right side browser tabs out of the way centre center mac macbook notch pill menu bar settings in the island againgear advanced settings window island closes update in version row check now settings window glides smooth motion 144 fps 120 hz promotion slide switches highlight trackpad scroll reduce motion downloader progress youtube puzzle solving meeting notes mac ielts coach speaking band downloader video sound studio pro settings window gear every setting one place sidebar light dark mode mac window title bar meeting notes record call transcript summary action items pro ai tab usage codex claude code opencode go gemini cursor copilot kimi glm minimax openrouter limits plans resets heads-up tabs hide switch off music today shelf tasks focus prayer countdown ok lyrics come back steps two hours ielts notifications whatsapp telegram mac signed developer id notarized checked by apple opens open anyway gone privacy security permissions once more right click menu stays open island stays open always looks for new versions version check now bluetooth pop-ups headphones speakers paired quiet connected disconnected check for updates every hour check now update available stays lyrics bar zen firefox stocks prices fixed getting prices mac updates install in place ihsg idx saham watchlist chart oyenza.trade today five weeks week ahead schedule month grid dots allow turn on prayer times anywhere world city mac youtube spotify browser now playing pill notch oyen oyenza tab system health add-ons clipboard history gone today your day google calendar gmail meeting join flights bills clipboard add-on touch screen tablet taps tap through notch eyes hide and seek macbook camera update available new version install now next start updater mac installer dmg window steps health oyenza sign in mac headphones full screen power island stays maximized windows sing along romaji lyrics mac prayer script reader teleprompter games power"><i class="ic" style="--c:#bf4800"><svg class="ico"><use href="#i-spark"/></svg></i><span>New in 0.2.30</span></a>
+      <a class="side-item" href="#top" data-k="home start download hero notch island mac macos"><i class="ic" style="--c:#1d1d1f"><svg class="ico"><use href="#i-screen"/></svg></i><span>A living notch</span></a>
+      <a class="side-item" href="#new" data-k="new release latest changes caffeine coffee kopi espresso americano latte cappuccino flat white mocha es kopi susu shots beans arabica blend robusta decaf kopi tubruk instant sachet filter cold brew tea green tea energy drink cola your own mg last call bedtime sleep reminder half-life day limit slide the glass ball drag hand day night switch sunset dusk diorama long pill as long as a notch lamp post bushes fence whole island matches frame cream indigo open card notices prayer times kemenag muhammadiyah khgt kalender hijriah global tunggal hijri date tanggal hijriah majelis tarjih subuh 18 isbat ramadan syawal clearer adzan azan athan adhan sound recording move the island drag along the top edge left right side browser tabs out of the way centre center mac macbook notch pill menu bar settings gear advanced settings window smooth motion promotion slide switches tabs hide switch off music today shelf tasks focus prayer countdown ok lyrics come back notifications bluetooth pop-ups headphones speakers stocks ihsg idx saham watchlist chart oyenza.trade five weeks calendar system add-ons sing along romaji script reader teleprompter screen recorder"><i class="ic" style="--c:#bf4800"><svg class="ico"><use href="#i-spark"/></svg></i><span>What's new</span></a>
       <a class="side-item" href="#highlights" data-k="best gallery overview"><i class="ic" style="--c:#ff9f0a"><svg class="ico"><use href="#i-spark"/></svg></i><span>Highlights</span></a>
-      <a class="side-item" href="#features" data-k="rest idle music timer volume charging headphones bluetooth money clock eyes prayer countdown"><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-island"/></svg></i><span>While it rests</span></a>
+      <a class="side-item" href="#features" data-k="rest idle music timer volume charging headphones bluetooth clock eyes prayer countdown"><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-island"/></svg></i><span>While it rests</span></a>
     </div>
     <div class="side-sec">
       <p class="side-group">Quick pages</p>
       <a class="side-item" href="#music" data-k="music lyrics spotify apple youtube lrclib songs"><i class="ic" style="--c:#ff2d55"><svg class="ico"><use href="#i-music"/></svg></i><span>Music and lyrics</span></a>
       <a class="side-item" href="#read-along" data-k="korean japanese chinese romaji pinyin pronunciation reading kanji"><i class="ic" style="--c:#af52de"><svg class="ico"><use href="#i-lang"/></svg></i><span>Read along</span></a>
       <a class="side-item" href="#focus" data-k="pomodoro timer focus"><i class="ic" style="--c:#5856d6"><svg class="ico"><use href="#i-timer"/></svg></i><span>Focus</span></a>
-      <a class="side-item" href="#ai" data-k="ai usage codex claude code opencode go gemini cli antigravity agy cursor github copilot kimi code z.ai zai glm minimax openrouter oyenza inference limits plan quota credits balance spend resets heads-up notices pro"><i class="ic" style="--c:#00c7be"><svg class="ico"><use href="#i-meter"/></svg></i><span>AI usage</span><span class="tag">Pro</span></a>
-      <a class="side-item" href="#health" data-k="steps health apple health connect add-on"><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-steps"/></svg></i><span>Health</span></a>
       <a class="side-item" href="#shelf" data-k="files shelf drag drop"><i class="ic" style="--c:#007aff"><svg class="ico"><use href="#i-tray"/></svg></i><span>Shelf</span></a>
       <a class="side-item" href="#tasks" data-k="todo to-do tasks list"><i class="ic" style="--c:#ff9500"><svg class="ico"><use href="#i-list"/></svg></i><span>Tasks</span></a>
-      <a class="side-item" href="#today" data-k="today date calendar google calendar gmail meeting join flights bills your day five weeks week ahead schedule month grid sign in allow turn on"><i class="ic" style="--c:#ff3b30"><svg class="ico"><use href="#i-cal"/></svg></i><span>Today</span></a>
-      <a class="side-item" href="#system" data-k="system cpu gpu memory ram disk network battery processes stats power psu watts add-on"><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-gauge"/></svg></i><span>System</span></a>
-      <a class="side-item" href="#settings" data-k="settings gear account preferences"><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span>Settings</span></a>
+      <a class="side-item" href="#today" data-k="today date calendar five weeks month grid local status"><i class="ic" style="--c:#ff3b30"><svg class="ico"><use href="#i-cal"/></svg></i><span>Today</span></a>
+      <a class="side-item" href="#system" data-k="system cpu gpu memory ram disk network battery processes stats power watts add-on"><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-gauge"/></svg></i><span>System</span></a>
+      <a class="side-item" href="#settings" data-k="settings gear preferences"><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span>Settings</span></a>
     </div>
     <div class="side-sec">
       <p class="side-group">Do more</p>
       <a class="side-item" href="#phone-drop" data-k="phone drop qr iphone android wifi send files"><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-phone"/></svg></i><span>Phone drop</span></a>
-      <a class="side-item" href="#paired-phones" data-k="paired phones pair any network mobile data share sheet"><i class="ic" style="--c:#30b0c7"><svg class="ico"><use href="#i-waves"/></svg></i><span>Paired phones</span></a>
+      <a class="side-item" href="#paired-phones" data-k="paired phones drop pair any network mobile data share sheet"><i class="ic" style="--c:#30b0c7"><svg class="ico"><use href="#i-waves"/></svg></i><span>Paired phones</span></a>
       <a class="side-item" href="#prayer" data-k="prayer sholat salat adzan kemenag qibla kiblat jadwal islam"><i class="ic" style="--c:#5e5ce6"><svg class="ico"><use href="#i-moon"/></svg></i><span>Prayer times</span></a>
-      <a class="side-item" href="#stocks" data-k="stocks ihsg idx saham shares watchlist market prices chart oyenza.trade bursa add-on new"><i class="ic" style="--c:#30d158"><svg class="ico"><use href="#i-stocks"/></svg></i><span>Stocks</span></a>
-      <a class="side-item" href="#caffeine" data-k="caffeine coffee kopi espresso americano latte cappuccino es kopi susu shots beans arabica robusta decaf tea energy drink cola mg last call bedtime sleep reminder limit add-on new"><i class="ic" style="--c:#8a5a36"><svg class="ico"><use href="#i-coffee"/></svg></i><span>Caffeine</span></a>
-      <a class="side-item" href="#addons" data-k="add-ons addons download extras plugins"><i class="ic" style="--c:#ff9f0a"><svg class="ico"><use href="#i-addons"/></svg></i><span>Add-ons</span></a>
-      <a class="side-item" href="#script" data-k="script reader teleprompter prompter webcam camera read talk video new"><i class="ic" style="--c:#a2845e"><svg class="ico"><use href="#i-script"/></svg></i><span>Script reader</span></a>
-      <a class="side-item" href="#games" data-k="games fps gpu cpu overlay gaming frames readout peeks"><i class="ic" style="--c:#ff375f"><svg class="ico"><use href="#i-game"/></svg></i><span>Show over games</span></a>
+      <a class="side-item" href="#stocks" data-k="stocks ihsg idx saham shares watchlist market prices chart oyenza.trade bursa add-on"><i class="ic" style="--c:#30d158"><svg class="ico"><use href="#i-stocks"/></svg></i><span>Stocks</span></a>
+      <a class="side-item" href="#caffeine" data-k="caffeine coffee kopi espresso americano latte cappuccino es kopi susu shots beans arabica robusta decaf tea energy drink cola mg last call bedtime sleep reminder limit add-on"><i class="ic" style="--c:#8a5a36"><svg class="ico"><use href="#i-coffee"/></svg></i><span>Caffeine</span></a>
+      <a class="side-item" href="#addons" data-k="add-ons addons download extras screen recorder"><i class="ic" style="--c:#ff9f0a"><svg class="ico"><use href="#i-addons"/></svg></i><span>Add-ons</span></a>
+      <a class="side-item" href="#script" data-k="script reader teleprompter prompter webcam camera read talk video"><i class="ic" style="--c:#a2845e"><svg class="ico"><use href="#i-script"/></svg></i><span>Script reader</span></a>
       <a class="side-item" href="#on-top" data-k="full screen always on top stay hide maximized windows browser tabs chrome move drag island left right side centre center out of the way"><i class="ic" style="--c:#32ade6"><svg class="ico"><use href="#i-layers"/></svg></i><span>Stays on top</span></a>
     </div>
     <div class="side-sec">
@@ -843,16 +811,13 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <a class="side-item" href="#diorama" data-k="diorama pixel art house tree cat sky day night dawn golden hour sunset sunrise moon stars glass ball slide drag switch long pill notch lamp post whole island cream indigo frame clock theme look"><i class="ic" style="--c:#6f9048"><svg class="ico"><use href="#i-diorama"/></svg></i><span>Diorama</span></a>
     </div>
     <div class="side-sec">
-      <p class="side-group">Mac and account</p>
+      <p class="side-group">On a Mac</p>
       <a class="side-item" href="#mac" data-k="mac macos macbook notch apple"><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-laptop"/></svg></i><span>On a Mac</span></a>
-      <a class="side-item" href="#compare" data-k="compare windows mac which features"><i class="ic" style="--c:#007aff"><svg class="ico"><use href="#i-columns"/></svg></i><span>Windows and Mac</span></a>
-      <a class="side-item" href="#oyenza" data-k="oyenza account sign in money bills transactions"><i class="ic" style="--c:#f0892e"><svg class="ico"><use href="#i-wallet"/></svg></i><span>Oyenza account</span></a>
     </div>
     <div class="side-sec">
       <p class="side-group">Get it</p>
       <a class="side-item" href="#privacy" data-k="privacy data light fast size open source mit"><i class="ic" style="--c:#007aff"><svg class="ico"><use href="#i-lock"/></svg></i><span>Privacy</span></a>
-      <a class="side-item" href="#pricing" data-k="pricing price prices cost free pro plan subscription monthly yearly trial buy ai usage ielts downloader meeting notes notetaker record transcript summary live words soniox meet zoom teams notifications whatsapp telegram phone link"><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-tag"/></svg></i><span>Pricing</span></a>
-      <a class="side-item" href="#get" data-k="install download setup smartscreen dmg get"><i class="ic" style="--c:#0071e3"><svg class="ico"><use href="#i-download"/></svg></i><span>Get Oyenza Studio</span></a>
+      <a class="side-item" href="#get" data-k="install download dmg get mac macos"><i class="ic" style="--c:#0071e3"><svg class="ico"><use href="#i-download"/></svg></i><span>Get Oyenza Studio</span></a>
     </div>
     <p class="side-empty" id="sideEmpty" hidden>No feature by that name. Try "lyrics" or "files".</p>
   </nav>
@@ -877,10 +842,9 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   <a class="top-title" href="#top">Oyenza Studio</a>
   <nav class="top-links" aria-label="Page">
     <a href="#top">Overview</a>
-    <a href="#compare">Compare</a>
-    <a href="#pricing">Pricing</a>
+    <a href="#privacy">Privacy</a>
     <a href="#get">Install</a>
-    <a class="btn btn-sm top-dl" data-download="bar" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Setup.exe">Download</a>
+    <a class="btn btn-sm top-dl" data-download="bar" data-release="mac-link" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Mac.dmg">Download</a>
   </nav>
 </header>
 
@@ -906,12 +870,11 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
           <div class="hero-copy">
             <h1 class="t-hero-eyebrow">Oyenza Studio</h1>
             <p class="t-hero">A living notch.</p>
-            <a class="t-avail" href="#new">New in 0.2.31: Live words. See the words as people talk, in Meeting notes.</a>
+            <a class="t-avail" href="#new">Local-first for macOS 14+: free, open source, no account needed.</a>
             <div class="buybox">
-              <div><b>Free for Windows and Mac</b><span class="fine">Open source · Windows <span data-release="size">3.3&nbsp;MB</span> · Mac <span data-release="mac-size">6.3&nbsp;MB</span> · <a class="notes" data-release="notes" href="https://github.com/lucacadalora/oyenza-studio/releases/latest">What's new in <span data-release="version">0.2.31</span></a></span></div>
-              <a class="btn dl-primary" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Setup.exe"><span class="dl-word">Download</span><span class="send-word">Send to your computer</span></a>
+              <div><b>Free for macOS</b><span class="fine">Open source · macOS 14 or later · <span data-release="mac-size">6.3&nbsp;MB</span> · <a class="notes" data-release="notes" href="https://github.com/lucacadalora/oyenza-studio/releases/latest">Release <span data-release="version">0.2.31</span></a></span></div>
+              <a class="btn dl-primary" data-release="mac-link" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Mac.dmg"><span class="dl-word">Download for Mac</span><span class="send-word">Send to your Mac</span></a>
             </div>
-            <a class="link hero-other dl-other" data-release="mac-link" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Mac.dmg">Download for Mac</a>
           </div>
           <img class="hero-oyen" src="brand/art/oyen-poni-peek.webp" alt="Oyen, an orange plush cat, peeking over the island while a song plays" width="1200" height="661">
         </div>
@@ -928,14 +891,10 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
 
   <section class="sec band" id="new" aria-labelledby="new-title">
     <div class="content head rv">
-      <h2 class="t-l" id="new-title">New in 0.2.31.</h2>
+      <h2 class="t-l" id="new-title">What's new.</h2>
       <button class="more" type="button" data-more="m-new">Everything new, release by release<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
     </div>
     <div class="content news">
-      <a class="news-tile shot rv" href="#pricing">
-        <span class="news-visual top left words" aria-hidden="true"><img class="look-classic" src="assets/shots/classic/page-notes-live.webp" alt="" width="660" height="259" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-notes-live.webp" alt="" width="660" height="259" loading="lazy"></span>
-        <p class="t-card">Live words, as people talk</p><p class="t-tile">Turn on Live words in Meeting notes, and the words show on the Notes page as people talk: finished words in white, words that may still change in grey. While it's on, the meeting's sound also streams to Soniox, a speech-to-text service. Studio Pro, on Windows and Mac.</p>
-      </a>
       <a class="news-tile shot rv" href="#caffeine">
         <span class="news-visual top left" aria-hidden="true"><img class="look-classic" src="assets/shots/classic/page-caffeine.webp" alt="" width="660" height="335" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-caffeine.webp" alt="" width="660" height="335" loading="lazy"></span>
         <p class="t-card">Caffeine, until bedtime</p><p class="t-tile">Add what you drink, by its shots or by the cup, and see how much caffeine is still in you, hour by hour. Last call is the latest your usual coffee can go in and be mostly gone by bedtime, and the island reminds you before it.</p>
@@ -946,7 +905,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       </a>
       <a class="news-tile shot rv" href="#diorama">
         <span class="news-visual" aria-hidden="true"><span class="dio-stack"><img src="assets/shots/diorama/dawn.webp" srcset="assets/shots/diorama/dawn.webp 2x, assets/shots/zoom/diorama/dawn.webp 4x" alt="" width="190" height="46" loading="lazy"><img src="assets/shots/diorama/morning.webp" srcset="assets/shots/diorama/morning.webp 2x, assets/shots/zoom/diorama/morning.webp 4x" alt="" width="190" height="46" loading="lazy"><img src="assets/shots/diorama/golden-hour.webp" srcset="assets/shots/diorama/golden-hour.webp 2x, assets/shots/zoom/diorama/golden-hour.webp 4x" alt="" width="190" height="46" loading="lazy"><img src="assets/shots/diorama/night.webp" srcset="assets/shots/diorama/night.webp 2x, assets/shots/zoom/diorama/night.webp 4x" alt="" width="190" height="46" loading="lazy"></span></span>
-        <p class="t-card">Diorama, a fifth look</p><p class="t-tile">The resting pill becomes a small window onto a pixel-art place: a house, a tree and a sky that follows your clock, from dawn through the golden hour to the stars. At sunset a glass ball rolls across, and night falls behind it. On Windows and Mac.</p>
+        <p class="t-card">Diorama, a fifth look</p><p class="t-tile">The resting pill becomes a small window onto a pixel-art place: a house, a tree and a sky that follows your clock, from dawn through the golden hour to the stars. At sunset a glass ball rolls across, and night falls behind it.</p>
       </a>
       <a class="news-tile shot wide rv" href="#diorama">
         <span class="news-visual" aria-hidden="true"><span class="dio-pair"><img src="assets/shots/diorama/morning.webp" srcset="assets/shots/diorama/morning.webp 1x, assets/shots/zoom/diorama/morning.webp 2x" alt="" width="380" height="92" loading="lazy"><span class="dio-held"><img src="assets/shots/diorama/slide.webp" srcset="assets/shots/diorama/slide.webp 1x, assets/shots/zoom/diorama/slide.webp 2x" alt="" width="380" height="92" loading="lazy"><svg class="dio-hand" viewBox="0 0 20 24"><use href="#i-hand"/></svg></span></span></span>
@@ -1004,13 +963,6 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
           <img class="look-oyen" src="assets/shots/oyen/page-prayer.webp" alt="The Prayer page in the Oyen theme" width="660" height="225" loading="lazy">
         </div>
       </a>
-      <a class="gcard" href="#games">
-        <p>FPS, GPU and CPU, right over your games.</p>
-        <div class="gsky"><div class="sky-fill"></div>
-          <img class="look-classic" src="assets/shots/classic/page-system-games.webp" alt="System › Games: the Show over games switch, Readout set to Stays or Peeks, the frame rate's last minute, frame times and the game in front" width="660" height="335" loading="lazy">
-          <img class="look-oyen" src="assets/shots/oyen/page-system-games.webp" alt="System › Games in the Oyen theme" width="660" height="335" loading="lazy">
-        </div>
-      </a>
     </div>
     <div class="gal-ctrl">
       <button class="icon-btn" type="button" id="galPrev" aria-label="Previous highlight"><svg class="ico"><use href="#i-left"/></svg></button>
@@ -1024,17 +976,16 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <p class="t-label">While it rests</p>
       <h2 class="t-l" id="rest-title">It shows what's happening.</h2>
     </div>
-    <div class="rest" data-scene="rest" style="--n:8">
+    <div class="rest" data-scene="rest" style="--n:7">
       <div class="rest-pin content">
         <ol class="rest-list">
           <li aria-current="true"><button type="button" data-i="0">Music playing</button><p><span>Album art and a beat. The title peeks in when the song changes.</span></p></li>
           <li><button type="button" data-i="1">The line being sung</button><p><span>The island sings along in every look, with the reading under Japanese, Korean and Chinese lines.</span></p></li>
           <li><button type="button" data-i="2">Focus timer</button><p><span>The countdown keeps going while you work.</span></p></li>
           <li><button type="button" data-i="3">Volume and charging</button><p><span>A clean pop-up when you change the volume or plug in.</span></p></li>
-          <li><button type="button" data-i="4">Headphones</button><p><span>Bluetooth headsets say hello, with their battery level.</span></p></li>
+          <li><button type="button" data-i="4">Headphones</button><p><span>Bluetooth headsets say hello when they connect.</span></p></li>
           <li><button type="button" data-i="5">Prayer countdown</button><p><span>The ten minutes before each prayer, with the add-on. OK puts it away until the prayer.</span></p></li>
-          <li><button type="button" data-i="6">Money in</button><p><span>With Oyenza. The amount stays hidden until you click Show.</span></p></li>
-          <li><button type="button" data-i="7">Resting</button><p><span>A clock, a pair of eyes, or nothing until you point.</span></p></li>
+          <li><button type="button" data-i="6">Resting</button><p><span>A clock, a pair of eyes, or nothing until you point.</span></p></li>
         </ol>
         <div class="rest-stage">
           <div class="sky-fill"></div>
@@ -1055,18 +1006,14 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
             <img class="look-oyen" style="--w:331" src="assets/shots/oyen/volume-hud.webp" srcset="assets/shots/oyen/volume-hud.webp 1x, assets/shots/zoom/oyen/volume-hud.webp 2x" alt="The volume level, in the Oyen theme" width="331" height="40" loading="lazy">
           </figure>
           <figure data-i="4">
-            <img class="look-classic" style="--w:351" src="assets/shots/classic/bluetooth-hud.webp" srcset="assets/shots/classic/bluetooth-hud.webp 1x, assets/shots/zoom/classic/bluetooth-hud.webp 2x" alt="Headphones connected, with battery level" width="351" height="46" loading="lazy">
-            <img class="look-oyen" style="--w:351" src="assets/shots/oyen/bluetooth-hud.webp" srcset="assets/shots/oyen/bluetooth-hud.webp 1x, assets/shots/zoom/oyen/bluetooth-hud.webp 2x" alt="Headphones connected, with battery level, in the Oyen theme" width="351" height="46" loading="lazy">
+            <img class="look-classic" style="--w:351" src="assets/shots/classic/bluetooth-hud.webp" srcset="assets/shots/classic/bluetooth-hud.webp 1x, assets/shots/zoom/classic/bluetooth-hud.webp 2x" alt="Headphones connected" width="351" height="46" loading="lazy">
+            <img class="look-oyen" style="--w:351" src="assets/shots/oyen/bluetooth-hud.webp" srcset="assets/shots/oyen/bluetooth-hud.webp 1x, assets/shots/zoom/oyen/bluetooth-hud.webp 2x" alt="Headphones connected, in the Oyen theme" width="351" height="46" loading="lazy">
           </figure>
           <figure data-i="5">
             <img class="look-classic" style="--w:223" src="assets/shots/classic/prayer-countdown.webp" srcset="assets/shots/classic/prayer-countdown.webp 1x, assets/shots/zoom/classic/prayer-countdown.webp 2x" alt="The island counting down to the next prayer, with OK at its right end" width="223" height="32" loading="lazy">
             <img class="look-oyen" style="--w:223" src="assets/shots/oyen/prayer-countdown.webp" srcset="assets/shots/oyen/prayer-countdown.webp 1x, assets/shots/zoom/oyen/prayer-countdown.webp 2x" alt="The prayer countdown in the Oyen theme" width="223" height="32" loading="lazy">
           </figure>
           <figure data-i="6">
-            <img class="look-classic" style="--w:387" src="assets/shots/classic/oyenza-money.webp" srcset="assets/shots/classic/oyenza-money.webp 1x, assets/shots/zoom/classic/oyenza-money.webp 2x" alt="Money in at BCA, amount and sender hidden, with a Show button" width="387" height="52" loading="lazy">
-            <img class="look-oyen" style="--w:387" src="assets/shots/oyen/oyenza-money.webp" srcset="assets/shots/oyen/oyenza-money.webp 1x, assets/shots/zoom/oyen/oyenza-money.webp 2x" alt="Money in at BCA, amount and sender hidden, in the Oyen theme" width="387" height="52" loading="lazy">
-          </figure>
-          <figure data-i="7">
             <img class="look-classic" style="--w:99" src="assets/shots/classic/idle-clock.webp" srcset="assets/shots/classic/idle-clock.webp 1x, assets/shots/zoom/classic/idle-clock.webp 2x" alt="The resting island with a clock" width="99" height="30" loading="lazy">
             <img class="look-oyen" style="--w:133" src="assets/shots/oyen/idle-clock.webp" srcset="assets/shots/oyen/idle-clock.webp 1x, assets/shots/zoom/oyen/idle-clock.webp 2x" alt="The resting island with a clock and Oyen peeking" width="133" height="30" loading="lazy">
           </figure>
@@ -1077,7 +1024,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
 
   <section class="sec" id="pages" aria-labelledby="pages-title">
     <div class="content head center rv">
-      <h2 class="t-xl" id="pages-title">Nine quick pages.<br>One hover away.</h2>
+      <h2 class="t-xl" id="pages-title">Core pages.<br>One hover away.</h2>
       <p class="t-intro">Point at the island and it opens. Move away and it closes.</p>
     </div>
   </section>
@@ -1086,7 +1033,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <div class="content head rv">
       <p class="t-label">Music</p>
       <h3 class="t-l" id="music-title">Music, with the words.</h3>
-      <p class="t-intro">Lyrics scroll in time with <b>Spotify, Apple Music, YouTube</b> or any app in Windows' media controls or the Mac's Now Playing.</p>
+      <p class="t-intro">Lyrics scroll in time with <b>Spotify, Apple Music, YouTube</b> or any app in macOS Now Playing.</p>
       <button class="more" type="button" data-more="m-music">More about Music<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
     </div>
     <div class="content">
@@ -1130,10 +1077,10 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     </div>
     <div class="content bento">
       <article class="tile rv wide" id="today">
-        <div class="tile-text"><div><h4 class="t-card">Today</h4><p class="t-tile">Five weeks from Google Calendar and Gmail: a dot under each day with something on, and your schedule from now, with Join for the meeting on now.</p></div><img class="tile-pose" src="brand/art/poses/oyen-today.webp" alt="" width="480" height="499" loading="lazy"></div>
+        <div class="tile-text"><div><h4 class="t-card">Today</h4><p class="t-tile">Today's date, a five-week local calendar grid, and your Mac's system status tiles — completely offline, with no account required.</p></div><img class="tile-pose" src="brand/art/poses/oyen-today.webp" alt="" width="480" height="499" loading="lazy"></div>
         <div class="tile-shot"><div class="sky-fill"></div><div class="isl">
-          <img class="look-classic" src="assets/shots/classic/page-today-day.webp" alt="The Today page: the date and five weeks of days, a dot under each one with something on, beside the meeting on now with Join, then lunch, a call, a flight and a bill due" width="660" height="279" loading="lazy">
-          <img class="look-oyen" src="assets/shots/oyen/page-today-day.webp" alt="The Today page in the Oyen theme: five weeks of days beside the meeting on now with Join, then the rest of the day" width="660" height="279" loading="lazy">
+          <img class="look-classic" src="assets/shots/classic/page-today-day.webp" alt="The Today page: the current date, a five-week calendar grid, and local system status tiles" width="660" height="279" loading="lazy">
+          <img class="look-oyen" src="assets/shots/oyen/page-today-day.webp" alt="The Today page in the Oyen theme" width="660" height="279" loading="lazy">
         </div></div>
       </article>
       <article class="tile rv" id="shelf">
@@ -1151,50 +1098,20 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
         </div></div>
       </article>
       <article class="tile rv" id="focus">
-        <div class="tile-text"><div><h4 class="t-card">Focus</h4><p class="t-tile">A Pomodoro timer that keeps counting in the island.</p></div><img class="tile-pose" src="brand/art/poses/oyen-focus.webp" alt="" width="480" height="466" loading="lazy"></div>
+        <div class="tile-text"><div><h4 class="t-card">Focus</h4><p class="t-tile">A timer for timed work and break sessions that keeps counting in the island.</p></div><img class="tile-pose" src="brand/art/poses/oyen-focus.webp" alt="" width="480" height="466" loading="lazy"></div>
         <div class="tile-shot"><div class="sky-fill"></div><div class="isl">
           <img class="look-classic" src="assets/shots/classic/page-focus.webp" alt="The Focus page" width="660" height="223" loading="lazy">
           <img class="look-oyen" src="assets/shots/oyen/page-focus.webp" alt="The Focus page in the Oyen theme" width="660" height="223" loading="lazy">
         </div></div>
       </article>
-      <article class="tile rv" id="health">
-        <div class="tile-text"><div><h4 class="t-card">Health</h4><p class="t-tile">Today's steps and your week, from your phone through Oyenza. Turn on Show on Oyenza Studio under your steps in Oyenza's Health (Sehat) on your phone and they show here, with a notice when you reach your goal. An add-on: switch it on under Add-ons.</p></div><img class="tile-pose" src="brand/art/poses/oyen-health.webp" alt="" width="480" height="572" loading="lazy"></div>
-        <div class="tile-shot"><div class="sky-fill"></div><div class="isl">
-          <img class="look-classic" src="assets/shots/classic/page-health.webp" alt="The Health page: 8,412 of 8,000 steps today, and the week as bars" width="660" height="223" loading="lazy">
-          <img class="look-oyen" src="assets/shots/oyen/page-health.webp" alt="The Health page in the Oyen theme" width="660" height="223" loading="lazy">
-        </div></div>
-      </article>
-    </div>
-  </section>
-
-  <!-- The AI tab, right after Focus in the island's row of tabs. -->
-  <section class="sec" id="ai" aria-labelledby="ai-title">
-    <div class="content head rv">
-      <p class="t-label new">Studio Pro</p>
-      <h3 class="t-l" id="ai-title">Your AI limits, before you hit them.</h3>
-      <p class="t-intro"><b>Codex, Claude Code, OpenCode Go</b> and more: what's left of each plan, and when it resets.</p>
-      <button class="more" type="button" data-more="m-ai">More about AI usage<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
-    </div>
-    <div class="content">
-      <div class="panel rv-zoom" data-scene="par" style="--band:28px">
-        <div class="sky-layer"></div>
-        <div class="isl">
-          <img class="look-classic" src="assets/shots/classic/page-ai.webp" alt="The AI page: a card for each AI service found, Codex at 62% of its 5-hour limit, Claude Code at 84% of its 5-hour limit in orange, OpenCode Go's 5-hour, weekly and monthly limits and Oyenza Inference with $18.40 left, each limit as a bar with when it resets, and the Tell me before I run out switch on" width="660" height="335" loading="lazy">
-          <img class="look-oyen" src="assets/shots/oyen/page-ai.webp" alt="The AI page in the Oyen theme: the same cards for Codex, Claude Code, OpenCode Go and Oyenza Inference" width="660" height="335" loading="lazy">
-        </div>
-      </div>
-      <div class="facts two">
-        <div class="fact rv"><svg class="ico"><use href="#i-shield"/></svg><h4 class="t-card" style="font-size:21px;line-height:1.19">Sign-ins stay on your computer.</h4><p class="t-tile">Each one goes only to its own service. Nothing about your usage goes to Oyenza.</p></div>
-        <div class="fact rv"><svg class="ico"><use href="#i-wallet"/></svg><h4 class="t-card" style="font-size:21px;line-height:1.19">Oyenza Inference, too.</h4><p class="t-tile">Connect inference.oyenza.com with a code, and your balance and spend show beside your plans.</p></div>
-      </div>
     </div>
   </section>
 
   <section class="sec" id="system" aria-labelledby="system-title">
     <div class="content head rv">
       <p class="t-label">System</p>
-      <h3 class="t-l" id="system-title">Your PC at a glance.</h3>
-      <p class="t-intro">CPU, GPU, memory, drives, network and battery, and on a desktop, <b>what the whole PC draws</b>. An add-on: switch it on when you want it.</p>
+      <h3 class="t-l" id="system-title">Your Mac at a glance.</h3>
+      <p class="t-intro">CPU, GPU, memory, drives, network, battery, and <b>whole-Mac power draw on Apple silicon desktops</b>. A free built-in add-on: switch it on when you want it.</p>
       <button class="more" type="button" data-more="m-system">More about System<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
     </div>
     <div class="content">
@@ -1208,9 +1125,9 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       </div>
       <div class="split power-row">
         <div class="head rv">
-          <p class="t-label new">New in 0.2.1</p>
-          <h4 class="t-m">Power, on a desktop.</h4>
-          <p class="t-intro">What the whole PC draws: <b>from the power supply over USB</b>, or an estimate.</p>
+          <p class="t-label">Apple silicon</p>
+          <h4 class="t-m">Power, on a desktop Mac.</h4>
+          <p class="t-intro">What the whole Mac draws from its own sensor on Mac mini, Studio, iMac, and Mac Pro; <b>MacBooks keep their Battery module</b>.</p>
         </div>
         <div class="panel rv-zoom" data-scene="par" style="--band:28px">
           <div class="sky-layer"></div>
@@ -1223,7 +1140,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <div class="stats">
         <div class="stat rv"><small>Keeps</small><b>1&nbsp;minute</b><span>of history, ready the moment you open the page.</span></div>
         <div class="stat rv"><small>About</small><b>⅓&nbsp;ms</b><span>a second to keep it. It rests while you're away.</span></div>
-        <div class="stat rv"><small>Needs</small><b>No&nbsp;driver</b><span>and no admin rights. Nothing leaves your PC.</span></div>
+        <div class="stat rv"><small>Needs</small><b>No&nbsp;driver</b><span>and no admin rights. Nothing leaves your Mac.</span></div>
       </div>
     </div>
   </section>
@@ -1233,12 +1150,12 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <div class="head rv">
         <p class="t-label">Settings</p>
         <h3 class="t-l" id="settings-title">Settings, right in the island.</h3>
-        <p class="t-intro">Press the gear beside the pin: Settings opens in the island, with your Oyenza account, the theme, the idle look and the switches you use most. <b>Changes apply at once.</b> Its last row, Advanced settings, or Advanced settings… in the menu, opens a window with every setting, light or dark like your system, that glides at your screen's own rate.</p>
+        <p class="t-intro">Press the gear beside the pin: Settings opens in the island, with the theme, the idle look and the switches you use most. <b>Changes apply at once.</b> Its last row, Advanced settings, or Advanced settings… in the menu bar, opens a native Mac window with every setting, light or dark like your system.</p>
       </div>
       <div class="panel rv-zoom" data-scene="par" style="--band:28px">
         <div class="sky-layer"></div>
         <div class="isl">
-          <img class="look-classic" src="assets/shots/classic/page-settings.webp" alt="Settings in the island: Sign in with Oyenza, the theme and the idle look, Synced lyrics, Sounds and Start with Windows, the version with Check now, the tabs, and Advanced settings as the last row" width="660" height="333" loading="lazy">
+          <img class="look-classic" src="assets/shots/classic/page-settings.webp" alt="Settings in the island: the theme and the idle look, Synced lyrics, Sounds, Start at login, the tabs, and Advanced settings" width="660" height="333" loading="lazy">
           <img class="look-oyen" src="assets/shots/oyen/page-settings.webp" alt="Settings in the island, in the Oyen theme" width="660" height="333" loading="lazy">
         </div>
       </div>
@@ -1254,7 +1171,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
         <ol class="steps-row" style="margin-top:18px">
           <li>Scan the code with your phone.</li>
           <li>Pick photos or files.</li>
-          <li>Accept on your PC.</li>
+          <li>Accept on your Mac.</li>
         </ol>
       </div>
       <div class="panel rv-zoom" data-scene="par" style="--band:28px">
@@ -1272,7 +1189,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <div class="panel rv-zoom" data-scene="par" style="--band:28px">
         <div class="sky-layer"></div>
         <div class="isl">
-          <img class="look-classic" src="assets/shots/classic/page-shelf-pairing.webp" alt="The Shelf with Pair a phone open: a QR code to scan once, then the phone can send to this PC from any network" width="660" height="393" loading="lazy">
+          <img class="look-classic" src="assets/shots/classic/page-shelf-pairing.webp" alt="The Shelf with Pair a phone open: a QR code to scan once, then the phone can send to this Mac from any network" width="660" height="393" loading="lazy">
           <img class="look-oyen" src="assets/shots/oyen/page-shelf-pairing.webp" alt="The pairing code under the Shelf, in the Oyen theme" width="660" height="393" loading="lazy">
         </div>
       </div>
@@ -1289,7 +1206,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <div class="content head rv">
       <p class="t-label">Prayer times</p>
       <h3 class="t-l" id="prayer-title">Prayer times, for your city.</h3>
-      <p class="t-intro">As <b>Kemenag RI</b> publishes them, or as <b>Muhammadiyah</b> does, with a live countdown, today on one arc, the Hijri date, the qibla and the adzan, on Windows and Mac. New in 0.2.28: Muhammadiyah's times and the KHGT calendar.</p>
+      <p class="t-intro">As <b>Kemenag RI</b> publishes them, or as <b>Muhammadiyah</b> does, with a live countdown, today on one arc, the Hijri date, the qibla and the adzan.</p>
       <button class="more" type="button" data-more="m-prayer">More about prayer times<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
     </div>
     <div class="content">
@@ -1355,17 +1272,17 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <div class="head rv">
         <p class="t-label">Add-ons</p>
         <h3 class="t-l" id="addons-title">Download only what you use.</h3>
-        <p class="t-intro">Each stays off until you switch it on. Downloads are <b>checked against a fingerprint</b> built into the app. Without Pro, a Pro add-on says what it does instead.</p>
+        <p class="t-intro">Each stays off until you switch it on. Downloads are <b>checked against a fingerprint</b> built into the app. All 7 add-ons are free, with no account required.</p>
         <div class="stats three">
           <div class="stat"><b>959&nbsp;KB</b><span>Prayer times</span></div>
           <div class="stat"><b>3.8&nbsp;MB</b><span>Japanese readings</span></div>
-          <div class="stat"><b>Built&nbsp;in</b><span>Script reader, System, Health, Stocks and Caffeine</span></div>
+          <div class="stat"><b>Built&nbsp;in</b><span>Script reader, System, Stocks, Caffeine and Screen recorder</span></div>
         </div>
       </div>
       <div class="panel rv-zoom" data-scene="par" style="--band:28px">
         <div class="sky-layer"></div>
         <div class="isl">
-          <img class="look-classic" src="assets/shots/classic/page-addons.webp" alt="The Add-ons tab, a line each: Prayer times (959 KB), Japanese readings (3.8 MB), Script reader, System, Health, Stocks and Caffeine (built in), each with its switch off, then AI usage, Meeting notes and IELTS, each marked Pro with a plus that says what it does" width="660" height="332" loading="lazy">
+          <img class="look-classic" src="assets/shots/classic/page-addons.webp" alt="The Add-ons tab: Prayer times, Japanese readings, Script reader, System, Stocks, Caffeine, and Screen recorder, each with its own switch" width="660" height="332" loading="lazy">
           <img class="look-oyen" src="assets/shots/oyen/page-addons.webp" alt="The Add-ons tab in the Oyen theme" width="660" height="332" loading="lazy">
         </div>
       </div>
@@ -1376,42 +1293,21 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <div class="content head rv">
       <p class="t-label new">New in 0.2.1</p>
       <h3 class="t-l" id="script-title">A teleprompter, under your webcam.</h3>
-      <p class="t-intro">Paste a script and read it right under the camera, <b>a line at a time</b>. On Windows, it stays out of screen shares.</p>
+      <p class="t-intro">Paste a script and read it right under the camera, <b>a line at a time</b>.</p>
       <button class="more" type="button" data-more="m-script">More about Script reader<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
     </div>
     <div class="content">
       <div class="panel rv-zoom" data-scene="par" style="--band:28px">
         <div class="sky-layer"></div>
         <div class="isl">
-          <img class="look-classic" src="assets/shots/classic/page-script-reading.webp" alt="The Script page reading a script: the line to say bright, the next ones dim, 140 words a minute, and Hidden from screen shares" width="660" height="279" loading="lazy">
+          <img class="look-classic" src="assets/shots/classic/page-script-reading.webp" alt="The Script page reading a script: the line to say bright, the next ones dim, at 140 words a minute" width="660" height="279" loading="lazy">
           <img class="look-oyen" src="assets/shots/oyen/page-script-reading.webp" alt="The Script page reading a script, in the Oyen theme" width="660" height="279" loading="lazy">
         </div>
       </div>
       <div class="stats">
         <div class="stat rv"><small>Reads at</small><b>60–300</b><span>words a minute, 140 to start. ↑ and ↓ change the pace.</span></div>
         <div class="stat rv"><small>An add-on</small><b>Built&nbsp;in</b><span>Nothing to download. Off, there's no Script tab at all.</span></div>
-        <div class="stat rv"><small>On Windows</small><b>Alt+Shift+S</b><span>pauses or resumes it from any app.</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec band" id="games" aria-labelledby="games-title">
-    <div class="content head rv">
-      <p class="t-label">Show over games</p>
-      <h3 class="t-l" id="games-title">FPS, GPU and CPU, over your games.</h3>
-      <p class="t-intro">The readout stays over the game, and <b>Alt+Shift+F</b> hides it. Nothing is loaded into the game, so anti-cheat has nothing to see.</p>
-      <button class="more" type="button" data-more="m-games">More about Show over games<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
-    </div>
-    <div class="content">
-      <div class="panel rv-zoom" data-scene="par" style="--band:clamp(170px,18vw,230px)">
-        <div class="sky-layer"></div>
-        <div class="isl">
-          <img class="look-classic" src="assets/shots/classic/game-stats.webp" srcset="assets/shots/classic/game-stats.webp 1x, assets/shots/zoom/classic/game-stats.webp 2x" style="width:min(582px,100%)" alt="The island over a game: 144 fps, GPU 97% at 71°, CPU 38%" width="291" height="32" loading="lazy">
-          <img class="look-oyen" src="assets/shots/oyen/game-stats.webp" srcset="assets/shots/oyen/game-stats.webp 1x, assets/shots/zoom/oyen/game-stats.webp 2x" style="width:min(582px,100%)" alt="The readout over a game in the Oyen theme: 144 fps, GPU 97% at 71°, CPU 38%" width="291" height="32" loading="lazy">
-        </div>
-        <div class="keys" style="position:absolute;left:0;right:0;bottom:clamp(28px,4vw,56px)" aria-label="Alt, Shift and F show it any time">
-          <span class="cap">Alt</span><span class="plus">+</span><span class="cap">Shift</span><span class="plus">+</span><span class="cap">F</span>
-        </div>
+        <div class="stat rv"><small>Keyboard</small><b>Space</b><span>pauses or resumes; ← and → step line by line.</span></div>
       </div>
     </div>
   </section>
@@ -1428,7 +1324,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <div class="head rv">
         <p class="t-label">Stays on top</p>
         <h3 class="t-l" id="ontop-title">Above every window.</h3>
-        <p class="t-intro">In full-screen games and videos, <b>you choose</b>: hide it, or keep it on top. Over maximized windows it stays where you can see it. Press it and drag it along the top edge, out of your browser's tabs: on Windows, and new in 0.2.23, on a Mac.</p>
+        <p class="t-intro">In full-screen apps and videos, <b>you choose</b>: hide it, or keep it on top. Over maximized windows it stays where you can see it. On displays without a notch (and in Pill or Diorama), press and drag it along the top edge, out of your browser's tabs.</p>
       </div>
     </div>
   </section>
@@ -1505,10 +1401,10 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
         </figure>
         <figure class="shot-card rv">
           <img src="assets/shots/glass/dark-page-media.webp" alt="The Music page in the Glass theme over a dark video page, in dark mode" width="756" height="267" loading="lazy">
-          <figcaption class="t-tile"><b>Dark mode.</b> It follows Windows' light or dark mode.</figcaption>
+          <figcaption class="t-tile"><b>Dark mode.</b> macOS draws native dark glass behind the island.</figcaption>
         </figure>
       </div>
-      <p class="t-small center gap-t">The screen copy behind the glass stays in your PC's memory. It's never saved or sent.</p>
+      <p class="t-small center gap-t">macOS renders Glass natively (Liquid Glass on macOS 26, dark blur on macOS 14–15). Oyenza Studio never captures your screen.</p>
     </div>
   </section>
 
@@ -1581,12 +1477,12 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <div class="duo gap-t">
         <figure class="card dio-island rv">
           <div class="strip tall"><div class="sky-fill"></div><div class="isl"><img src="assets/shots/diorama/page-media-day.webp" alt="The open island in Diorama by day: the Music page in a cream card with a raised frame and slate type, with the album art, the controls and the synced lyrics" width="620" height="224" loading="lazy"></div></div>
-          <div class="strip dio-pills"><div class="sky-fill"></div><img src="assets/shots/diorama/media-activity-day.webp" alt="The music pill by day, with the line being sung, in the same cream frame" width="312" height="40" loading="lazy"><img src="assets/shots/diorama/health-notice-day.webp" alt="A notice by day: 8,412 steps today, daily step goal reached" width="200" height="56" loading="lazy"></div>
+          <div class="strip dio-pills"><div class="sky-fill"></div><img src="assets/shots/diorama/media-activity-day.webp" alt="The music pill by day, with the line being sung, in the same cream frame" width="312" height="40" loading="lazy"></div>
           <figcaption class="t-tile"><b>The whole island, by day.</b> Cream, with slate ink.</figcaption>
         </figure>
         <figure class="card dio-island rv">
           <div class="strip tall"><div class="sky-fill"></div><div class="isl"><img src="assets/shots/diorama/page-media-night.webp" alt="The open island in Diorama at night: the Music page in an indigo card with cream type and the controls" width="620" height="224" loading="lazy"></div></div>
-          <div class="strip dio-pills"><div class="sky-fill"></div><img src="assets/shots/diorama/media-activity-night.webp" alt="The music pill at night, in indigo with cream type" width="312" height="40" loading="lazy"><img src="assets/shots/diorama/health-notice-night.webp" alt="The same notice at night" width="200" height="56" loading="lazy"></div>
+          <div class="strip dio-pills"><div class="sky-fill"></div><img src="assets/shots/diorama/media-activity-night.webp" alt="The music pill at night, in indigo with cream type" width="312" height="40" loading="lazy"></div>
           <figcaption class="t-tile"><b>At night.</b> Indigo, with cream ink and the window's gold.</figcaption>
         </figure>
       </div>
@@ -1642,138 +1538,23 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     </div>
   </section>
 
-  <section class="sec" id="compare" aria-labelledby="compare-title">
-    <div class="content head center rv">
-      <h2 class="t-compare" id="compare-title">One island, on both.</h2>
-      <p class="t-intro">A few features reach the Mac later.</p>
-    </div>
-    <div class="content cmp-wrap rv">
-      <table class="cmp">
-        <thead>
-          <tr>
-            <th scope="col"><span style="position:absolute;left:-9999px">Feature</span></th>
-            <th scope="col" class="os"><svg class="ico" style="stroke:none"><use href="#i-win"/></svg>Windows<small>10 and 11</small></th>
-            <th scope="col" class="os"><svg class="ico" style="stroke:none"><use href="#i-apple"/></svg>Mac<small>macOS 14 or later</small></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Music, with synced lyrics</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Readings under Korean, Japanese and Chinese lines</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Focus timer and tasks</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">AI usage, with heads-up notices (Pro)</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Shelf, with Phone drop over the same Wi-Fi</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">System page, an add-on</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Stocks, an add-on</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Caffeine, an add-on</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Volume and charging pop-ups</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Classic, Oyen, Glass, Pill and Diorama</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Paired phones, from any network</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c no">Not yet</td></tr>
-          <tr><th scope="row">Oyenza sign-in</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Script reader</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Prayer times</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Show over games</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c no">Not yet</td></tr>
-          <tr><th scope="row">Headphone pop-ups</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-          <tr><th scope="row">Hiding in full-screen apps</th><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td><td class="c yes"><svg viewBox="0 0 24 24" role="img" aria-label="Yes"><use href="#i-check"/></svg></td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="sec" id="oyenza" aria-labelledby="oyenza-title">
-    <div class="content">
-      <div class="dark oyenza rv">
-        <div class="head" style="margin:0">
-          <p class="t-label">Oyenza account · Windows and Mac</p>
-          <h2 class="t-l" id="oyenza-title" style="color:#f5f5f7">Your Oyenza, at the top of your screen.</h2>
-          <p class="t-intro">Sign in with a code, like on a TV. <b>Money in, bills due and your last 7 days</b>, with amounts hidden until you choose.</p>
-          <button class="more" type="button" data-more="m-oyenza">More about Oyenza<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
-        </div>
-        <img src="brand/art/oyen-poni-sit.webp" alt="Oyen sitting on the island while a song plays" width="893" height="1200" loading="lazy">
-      </div>
-      <div class="duo gap-t">
-        <figure class="shot-card rv">
-          <div class="strip tall"><div class="sky-fill"></div><div class="isl">
-            <img class="look-classic" src="assets/shots/classic/page-oyenza-signin.webp" alt="Sign in to Oyenza: an 8-letter code to enter at oyenza.app/connect" width="660" height="235" loading="lazy">
-            <img class="look-oyen" src="assets/shots/oyen/page-oyenza-signin.webp" alt="The sign-in code in the Oyen theme" width="660" height="235" loading="lazy">
-          </div></div>
-          <figcaption class="t-tile"><b>Sign in with a code</b> at oyenza.app/connect.</figcaption>
-        </figure>
-        <figure class="shot-card rv">
-          <div class="strip tall"><div class="sky-fill"></div><div class="isl">
-            <img class="look-classic" src="assets/shots/classic/page-oyenza.webp" alt="The Oyenza page: a strip of days and today's transactions, amounts hidden" width="660" height="341" loading="lazy">
-            <img class="look-oyen" src="assets/shots/oyen/page-oyenza.webp" alt="The Oyenza page in the Oyen theme" width="660" height="341" loading="lazy">
-          </div></div>
-          <figcaption class="t-tile"><b>Every transaction by day,</b> kept live.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
   <section class="sec" id="privacy" aria-labelledby="privacy-title">
     <div class="content head center">
       <svg class="ico privacy-mark" aria-hidden="true"><use href="#i-lock"/></svg>
-      <h2 class="t-xl fill" id="privacy-title" data-scene="fill">Your data stays on your computer.</h2>
+      <h2 class="t-xl fill" id="privacy-title" data-scene="fill">Your data stays on your Mac.</h2>
     </div>
     <div class="content">
       <div class="facts">
-        <div class="fact rv"><svg class="ico"><use href="#i-user-off"/></svg><h3 class="t-card" style="font-size:21px;line-height:1.19">No account needed.</h3><p class="t-tile">No sign-up, and the app tracks nothing. Your things are files in your own folder.</p></div>
-        <div class="fact rv"><svg class="ico"><use href="#i-cal"/></svg><h3 class="t-card" style="font-size:21px;line-height:1.19">Your weeks in memory.</h3><p class="t-tile">The meetings, flights and bills Today shows are kept in memory only, never written to disk.</p></div>
-        <div class="fact rv"><svg class="ico"><use href="#i-chip"/></svg><h3 class="t-card" style="font-size:21px;line-height:1.19">Light and smooth.</h3><p class="t-tile">Native Rust, no web view. Nothing drawn while nothing moves.</p></div>
+        <div class="fact rv"><svg class="ico"><use href="#i-user-off"/></svg><h3 class="t-card" style="font-size:21px;line-height:1.19">No account, no paid tiers.</h3><p class="t-tile">No sign-up, no auto-update checks, and no tracking. Your data lives as local files in your user folder.</p></div>
+        <div class="fact rv"><svg class="ico"><use href="#i-cal"/></svg><h3 class="t-card" style="font-size:21px;line-height:1.19">Local-first by design.</h3><p class="t-tile">Today, Tasks, Shelf, Focus and Caffeine all stay on your Mac. Optional free network add-ons connect only when enabled.</p></div>
+        <div class="fact rv"><svg class="ico"><use href="#i-chip"/></svg><h3 class="t-card" style="font-size:21px;line-height:1.19">Light and native.</h3><p class="t-tile">Native Rust with AppKit and Core Graphics, no web view. Unused add-ons stay completely dormant.</p></div>
       </div>
       <div class="specs rv">
-        <div class="spec"><b data-release-copy="size">3.1&nbsp;MB</b><span class="t-small">Windows installer</span></div>
         <div class="spec"><b data-release-copy="mac-size">5.3&nbsp;MB</b><span class="t-small">Mac app</span></div>
-        <div class="spec"><b>240&nbsp;Hz</b><span class="t-small">In step with your screen, on Windows</span></div>
+        <div class="spec"><b>macOS&nbsp;14+</b><span class="t-small">Apple silicon &amp; Intel</span></div>
+        <div class="spec"><b>Rust</b><span class="t-small">Native AppKit &amp; Core Graphics</span></div>
         <div class="spec"><b>MIT</b><span class="t-small">Free and open source</span></div>
       </div>
-    </div>
-  </section>
-
-  <section class="sec" id="pricing" aria-labelledby="pricing-title">
-    <div class="content head center rv">
-      <h2 class="t-l" id="pricing-title">Studio is free. Pro is on its way.</h2>
-      <p class="t-intro">Everything else Studio does stays free, with no account. <b>Pro brings AI usage, Meeting notes, the IELTS coach and the Downloader,</b> for $2.99 a month or $12 a year.</p>
-    </div>
-    <div class="content price-cards">
-      <article class="price-card rv" aria-labelledby="price-free-title">
-        <h3 class="t-card" id="price-free-title">Free</h3>
-        <p class="price"><b>$0</b></p>
-        <p class="t-tile">Everything outside Pro, on Windows and Mac. <b>No account needed.</b> Free and open source.</p>
-        <ul class="price-list t-tile">
-          <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Music with synced lyrics, and Read along</span></li>
-          <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Focus, Tasks, the Shelf and Phone drop</span></li>
-          <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>Today, System, Prayer times, Stocks and Caffeine</span></li>
-          <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>The Classic, Oyen, Glass, Pill and Diorama looks</span></li>
-          <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>WhatsApp and Telegram on the island, on Windows <span class="soon">Soon</span></span></li>
-        </ul>
-        <a class="btn" href="#get">Download free</a>
-      </article>
-      <article class="price-card rv" aria-labelledby="price-pro-title">
-        <h3 class="t-card" id="price-pro-title">Pro <span class="soon">Coming soon</span></h3>
-        <p class="price"><b>$2.99</b><span class="t-small">a month</span></p>
-        <p class="t-small">Or $12 a year, which saves 67%.</p>
-        <div class="strip price-strip"><div class="sky-fill"></div><div class="isl">
-          <img class="look-classic" src="assets/shots/classic/notes-activity.webp" alt="Oyen listening on the closed island: the red dot and 12:34 of the meeting so far" width="139" height="32" loading="lazy">
-          <img class="look-oyen" src="assets/shots/oyen/notes-activity.webp" alt="Oyen listening to a meeting on the closed island, in the Oyen theme" width="139" height="32" loading="lazy">
-        </div></div>
-        <ul class="pro-feats t-tile" aria-label="What Pro brings. Each opens what it does.">
-          <li><button class="pro-feat" type="button" data-more="m-ai"><span><b>AI usage</b>Track your AI usage: what's left of each plan, and when it resets.</span><i><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></i></button></li>
-          <li><button class="pro-feat" type="button" data-more="m-notes"><span><b>Meeting notes</b>One click, and Oyen listens to your call, with no bot joining, then writes it up. With Live words on, the words show as people talk.</span><i><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></i></button></li>
-          <li><button class="pro-feat" type="button" data-more="m-ielts"><span><b>The IELTS coach</b>Oyen asks IELTS Speaking questions out loud and gives you a band.</span><i><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></i></button></li>
-          <li><button class="pro-feat" type="button" data-more="m-downloader"><span><b>The Downloader</b>Paste a link and save its video or sound.</span><i><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></i></button></li>
-        </ul>
-        <ul class="price-list t-tile">
-          <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><b>Your recordings go to Oyenza's server</b> to be written up or scored, and are deleted once that's done.</span></li>
-          <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><b>Live words is off until you turn it on.</b> While it's on, a meeting's sound also streams to Soniox, a speech-to-text service.</span></li>
-          <li><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span><b>Up to 3 computers</b> on one Oyenza account.</span></li>
-        </ul>
-        <p class="t-small">On Windows 10 and 11, and macOS 14 and later (Meeting notes hears the Mac's sound on 14.2 and later). Prices in US dollars, before tax.</p>
-      </article>
-    </div>
-    <div class="content facts price-facts">
-      <div class="fact rv"><h3 class="t-card" style="font-size:21px;line-height:1.19">Try Pro for 7 days.</h3><p class="t-tile">Free, and no card. The 7 days start the first time you switch on Pro.</p></div>
-      <div class="fact rv"><h3 class="t-card" style="font-size:21px;line-height:1.19">No license key.</h3><p class="t-tile">Pro comes with your Oyenza account. Sign in with a code, like on a TV. Making an account is free.</p></div>
-      <div class="fact rv"><h3 class="t-card" style="font-size:21px;line-height:1.19">Free stays free.</h3><p class="t-tile">If Pro ends, only AI usage, Meeting notes, IELTS and the Downloader stop. The notes and files you made stay on your computer, and everything else keeps working.</p></div>
     </div>
   </section>
 
@@ -1781,32 +1562,25 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <span id="install" class="anchor" aria-hidden="true"></span>
     <div class="content head center rv">
       <h2 class="t-l" id="get-title">Get Oyenza Studio.</h2>
-      <p class="t-intro">Free and open source. Coming from Oyen Poni? <b>Updating keeps your settings.</b></p>
-      <p class="t-intro sent-note" hidden>Sent from your phone. Pick your computer below.</p>
+      <p class="t-intro">Free, open source, and local-first for macOS 14 or later.</p>
+      <p class="t-intro sent-note" hidden>Sent from your phone. Download for your Mac below.</p>
     </div>
     <div class="content send-wrap">
       <article class="os-card send-card" id="send">
         <svg class="ico"><use href="#i-laptop"/></svg>
-        <h3 class="t-card">Send it to your computer</h3>
-        <p class="t-tile">Studio runs on Windows and Mac, not on phones. Send yourself the link, then open it on your computer.</p>
+        <h3 class="t-card">Send it to your Mac</h3>
+        <p class="t-tile">Studio runs on macOS, not on phones. Send yourself the link, then open it on your Mac.</p>
         <button class="btn" type="button" data-send="share" data-tap="send-pc:share" hidden>Share the link</button>
         <p class="send-alt">
-          <a class="link" data-send="whatsapp" data-tap="send-pc:whatsapp" href="https://wa.me/?text=Oyenza%20Studio%20for%20my%20computer%3A%20https%3A%2F%2Fstudio.oyenza.com%2F%3Futm_content%3Dsend-to-pc%23get">WhatsApp it to me</a>
-          <a class="link" data-send="email" data-tap="send-pc:email" href="mailto:?subject=Oyenza%20Studio%20for%20my%20computer&amp;body=Open%20this%20on%20your%20computer%20to%20get%20Oyenza%20Studio%3A%20https%3A%2F%2Fstudio.oyenza.com%2F%3Futm_content%3Dsend-to-pc%23get">Email it to me</a>
+          <a class="link" data-send="whatsapp" data-tap="send-pc:whatsapp" href="https://wa.me/?text=Oyenza%20Studio%20for%20my%20Mac%3A%20https%3A%2F%2Fstudio.oyenza.com%2F%3Futm_content%3Dsend-to-pc%23get">WhatsApp it to me</a>
+          <a class="link" data-send="email" data-tap="send-pc:email" href="mailto:?subject=Oyenza%20Studio%20for%20my%20Mac&amp;body=Open%20this%20on%20your%20Mac%20to%20get%20Oyenza%20Studio%3A%20https%3A%2F%2Fstudio.oyenza.com%2F%3Futm_content%3Dsend-to-pc%23get">Email it to me</a>
           <button class="link" type="button" data-send="copy" data-tap="send-pc:copy">Copy link</button>
         </p>
-        <input class="send-url" id="send-url" type="text" readonly aria-label="The link to open on your computer" hidden>
-        <p class="t-tile send-or">Or type <b>studio.oyenza.com</b> on your computer.</p>
+        <input class="send-url" id="send-url" type="text" readonly aria-label="The link to open on your Mac" hidden>
+        <p class="t-tile send-or">Or type <b>studio.oyenza.com</b> on your Mac.</p>
       </article>
     </div>
-    <div class="content os-cards">
-      <article class="os-card rv">
-        <svg class="ico"><use href="#i-win"/></svg>
-        <h3 class="t-card">Windows</h3>
-        <p class="t-tile">Windows 10 and 11. Installs just for you.</p>
-        <a class="btn" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Setup.exe">Download for Windows</a>
-        <button class="link" type="button" data-more="m-install-win">How to install</button>
-      </article>
+    <div class="content os-cards" style="grid-template-columns:minmax(0,480px);justify-content:center">
       <article class="os-card rv">
         <svg class="ico"><use href="#i-apple"/></svg>
         <h3 class="t-card">Mac</h3>
@@ -1835,7 +1609,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   <div class="sheet-body">
     <p class="t-label">Music</p>
     <h2 class="t-m" id="m-music-t">Music, with the words.</h2>
-    <p>Controls for whatever is playing: <b>Spotify, Apple Music, YouTube in your browser, or any app that shows up in Windows' media controls or the Mac's Now Playing.</b> Lyrics scroll in time with the song, from the free LRCLIB library, or Apple Music's own synced lyrics if you have a subscription.</p>
+    <p>Controls for whatever is playing: <b>Spotify, Apple Music, YouTube in your browser, or any app that shows up in macOS Now Playing.</b> Lyrics scroll in time with the song, from the free LRCLIB library, or Apple Music's own synced lyrics if you have a subscription.</p>
     <p>YouTube videos find theirs too, even when the title carries subtitle tags or puts the song name first. After an intro or a break, the waiting dots fold away the moment the next line starts.</p>
     <p>Drag the time bar to jump anywhere in a song: the times follow as you slide, and it jumps when you let go. Since 0.1.20 that works with Apple Music too, and so does Back: the island uses Apple Music's own slider and back button. Lyrics glide into place instead of stepping a pixel at a time.</p>
     <p><b>New in 0.2.1: the closed island sings along.</b> The line being sung shows on it in Classic, Oyen and Glass, as it does in Pill. Since 0.2.3, Japanese, Korean and Chinese lines bring their reading in Latin letters along, under the line.</p>
@@ -1848,79 +1622,8 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <h2 class="t-m" id="m-read-t">Read along in Korean, Japanese and Chinese.</h2>
     <p>Like Apple Music's Show Pronunciation, each word of a lyric line gets its reading in Latin letters, set small underneath: <b>the syllables for Korean, romaji for Japanese and pinyin with tone marks for Chinese.</b></p>
     <p><b>New in 0.2.3: on the closed island too.</b> While a song with readings plays, the closed island is two rows tall in every look: the line as it's written, and its reading right under it, so you can sing along without opening it. A line that needs no reading sits on its own, and songs without readings keep the one-row island. Switch off Lyrics pronunciation in Settings and the readings go, on the island and on the Music page.</p>
-    <p>Japanese kanji are read with Windows' own reading analyzer. On PCs without Windows' Japanese data, kana lines read right away, and Japanese readings, a 3.8 MB add-on that reads every kanji line, <b>switch themselves on for the first Japanese song whose kanji go unread</b> (new in 0.2.1). That happens only while readings are on and if you never switched the add-on yourself: switched off by hand, it stays off. On a Mac, Japanese readings are an add-on in the Add-ons tab too.</p>
-    <p>Since 0.1.15 it reads closer to how the words are sung: numbers with their counters (<span lang="ja">二人</span> futari, <span lang="ja">一歩</span> ippo), <span lang="ja">は</span> as "wa" after every word (<span lang="ja">心には</span> kokoro ni wa), and words like <span lang="ja">愛おしい</span> and <span lang="ja">失くす</span>. Turn it off in Settings or the tray menu.</p>
-  </div>
-</dialog>
-<dialog class="more-sheet" id="m-ai" aria-labelledby="m-ai-t">
-  <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
-  <div class="sheet-body">
-    <p class="t-label new">Studio Pro · Windows and Mac</p>
-    <h2 class="t-m" id="m-ai-t">Your AI limits, before you hit them.</h2>
-    <div class="sheet-shot"><div class="sky-fill"></div><div class="isl"><img class="look-classic" src="assets/shots/classic/page-ai.webp" alt="The AI tab: a card for each AI service, with each limit as a bar" width="660" height="335" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-ai.webp" alt="The AI tab in the Oyen theme" width="660" height="335" loading="lazy"></div></div>
-    <p>Track your AI usage. The AI tab sits right after Focus. <b>Each AI service on your computer gets a card:</b> your plan, each limit as a bar with when it resets, credits or balance left, and today's spend where the service tells it. Services it doesn't find stay off the list. Under Services, hide any of them, or add one with its key.</p>
-    <h4>The services</h4>
-    <ul class="names" aria-label="Services the AI tab reads">
-      <li>Codex</li>
-      <li>Claude Code</li>
-      <li>OpenCode Go</li>
-      <li>Gemini CLI</li>
-      <li>Antigravity</li>
-      <li>Cursor</li>
-      <li>GitHub Copilot</li>
-      <li>Kimi Code</li>
-      <li>Z.ai GLM</li>
-      <li>MiniMax</li>
-      <li>OpenRouter</li>
-      <li>Oyenza Inference</li>
-    </ul>
-    <h4>Heads-up notices</h4>
-    <p>Switch them on and the island tells you <b>when a limit is nearly used up, when it runs out, and when it's back</b> after it resets. For that it reads the files on your computer every few minutes and asks the services at most every 10 minutes, and it rests while your computer is locked, the screen is off or battery saver is on. With notices off, nothing runs while the tab is closed: it reads when you open it.</p>
-    <h4>Your sign-ins stay yours</h4>
-    <p>Each service's sign-in is read on your computer and goes only to that service's own server. <b>Nothing about your usage goes to Oyenza.</b> Oyenza Studio only reads: it never changes another app's files or renews its sign-in, so it can't sign you out of that app. When a sign-in has run out, the card says so: open that app once and it's back.</p>
-    <p><b>Claude Code through the Claude app.</b> If you run Claude Code from the Claude app, its card uses the sign-in the app keeps for Claude Code. When Claude Code is signed out, its card has <b>Sign in</b>: it starts Claude Code's own sign-in in a terminal window, or opens the Claude app. On a Mac, macOS asks once before the Claude app's or Cursor's sign-in is read: choose Always Allow.</p>
-    <p><b>Antigravity, on a Mac.</b> Google answers Antigravity's limits only to Antigravity itself, so the AI tab asks Antigravity's own <code>agy</code>, through its <code>/usage</code> command, which uses none of your quota. It runs it only while the AI tab is open, at most every 15 minutes, and never opens a browser: when <code>agy</code> wants you to sign in again, the card says so; sign in to Antigravity, then press Refresh. It needs <code>agy</code> 1.1.11 or later. New in 0.2.25; on Windows, not yet.</p>
-    <h4>Oyenza Inference</h4>
-    <p>Connect your inference.oyenza.com account the way you sign in on a TV: the AI tab shows 8 letters, and you approve them in your inference.oyenza.com dashboard. Oyenza Studio then gets a key that can only read your balance and spend. It never sees your prompts, keys or payments, and it can't spend your credit. Disconnect it in the AI tab, or in the dashboard under Connected apps.</p>
-  </div>
-</dialog>
-<dialog class="more-sheet" id="m-notes" aria-labelledby="m-notes-t">
-  <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
-  <div class="sheet-body">
-    <p class="t-label new">Studio Pro · Windows and Mac</p>
-    <h2 class="t-m" id="m-notes-t">Your call, written up.</h2>
-    <div class="sheet-shot"><div class="sky-fill"></div><div class="isl"><img class="look-classic" src="assets/shots/classic/page-notes-listening.webp" alt="The Notes page while Oyen listens: the time so far and a bar for each sound" width="660" height="259" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-notes-listening.webp" alt="The Notes page while Oyen listens, in the Oyen theme" width="660" height="259" loading="lazy"></div></div>
-    <p><b>One click, and Oyen listens to your call</b> in Meet, Zoom, Teams or WhatsApp, with no bot joining. He hears your microphone and your computer's own sound. Stop when it's over, and he writes up the summary, the decisions and who does what, with the whole transcript.</p>
-    <p>While he listens, the closed island shows him with a red dot and the time so far. The notes are saved on your computer.</p>
-    <p><b>Your recording goes to Oyenza's server</b> to be written up, and is deleted once your notes are saved. On a Mac, hearing the computer's own sound takes macOS 14.2 or later.</p>
-    <h4>Live words, new in 0.2.31</h4>
-    <div class="sheet-shot"><div class="sky-fill"></div><div class="isl"><img class="look-classic" src="assets/shots/classic/page-notes-live.webp" alt="The Notes page with Live words on: under the bars for You and The call, the words said so far, the finished ones in white and the newest in grey" width="660" height="259" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-notes-live.webp" alt="The Notes page with Live words on, in the Oyen theme" width="660" height="259" loading="lazy"></div></div>
-    <p><b>See the words as people talk.</b> Live words is a switch on the Notes page, off until you turn it on before a meeting. With it on, the words show on the Notes page while Oyen listens: finished words in white, words that may still change in grey. They show only on the open Notes page, never on the closed island. If the connection drops, it reconnects by itself and the words catch up; the recording goes on.</p>
-    <p><b>While Live words is on, the meeting's sound also streams from your computer straight to Soniox,</b> a speech-to-text service, during the meeting: your microphone and your computer's own sound. With it off, nothing goes to Soniox and everything works as before.</p>
-    <p>After Stop, when the live words are complete, only the words go to Oyenza's server for the notes, so the notes come sooner and the recording isn't uploaded. If they aren't complete, the recording goes up as before. The recording is still made on your computer either way.</p>
-  </div>
-</dialog>
-
-<dialog class="more-sheet" id="m-ielts" aria-labelledby="m-ielts-t">
-  <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
-  <div class="sheet-body">
-    <p class="t-label new">Studio Pro · Windows and Mac</p>
-    <h2 class="t-m" id="m-ielts-t">Practise IELTS Speaking, out loud.</h2>
-    <div class="sheet-shot cut"><div class="sky-fill"></div><div class="isl"><img class="look-classic" src="assets/shots/classic/page-ielts.webp" alt="The IELTS page: Oyen beside five levels, each with its target band, the first ones done and the rest still locked" width="660" height="198" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-ielts.webp" alt="The IELTS page in the Oyen theme" width="660" height="198" loading="lazy"></div></div>
-    <p><b>Oyen asks IELTS Speaking questions out loud,</b> listens to your answers through your microphone and gives you a band.</p>
-    <p>It's practice: the band is Oyen's estimate, not an official IELTS result. <b>Your answers go to Oyenza's server</b> to be scored, and are deleted once that's done.</p>
-    <p class="t-small">IELTS® is a trademark of the IELTS partners. Not official IELTS material, not endorsed by them.</p>
-  </div>
-</dialog>
-
-<dialog class="more-sheet" id="m-downloader" aria-labelledby="m-downloader-t">
-  <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
-  <div class="sheet-body">
-    <p class="t-label new">Studio Pro · Windows and Mac</p>
-    <h2 class="t-m" id="m-downloader-t">Paste a link. Keep the video or the sound.</h2>
-    <div class="sheet-shot"><div class="sky-fill"></div><div class="isl"><img class="look-classic" src="assets/shots/classic/page-downloads.webp" alt="The Downloads page: paste a link, pick Video or Sound, and each download with its progress" width="660" height="335" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-downloads.webp" alt="The Downloads page in the Oyen theme" width="660" height="335" loading="lazy"></div></div>
-    <p><b>Paste a link, pick Video or Sound,</b> and watch it come in to Downloads and the Shelf. Only what you have the right to keep.</p>
-    <p>It works with yt-dlp, and its tools download once you switch it on. Nothing runs unless a download does. It isn't in the Microsoft Store copy.</p>
+    <p>Kana, Korean, and Chinese lines read right away. For Japanese kanji, <b>Japanese readings</b> (a free 3.8 MB add-on in the Add-ons tab) downloads a reading dictionary and adds romaji under every kanji line.</p>
+    <p>It reads closer to how the words are sung: numbers with their counters (<span lang="ja">二人</span> futari, <span lang="ja">一歩</span> ippo), <span lang="ja">は</span> as "wa" after every word (<span lang="ja">心には</span> kokoro ni wa), and words like <span lang="ja">愛おしい</span> and <span lang="ja">失くす</span>. Turn it off in Settings or the menu bar.</p>
   </div>
 </dialog>
 
@@ -1928,12 +1631,11 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
   <div class="sheet-body">
     <p class="t-label">System</p>
-    <h2 class="t-m" id="m-system-t">Your PC at a glance.</h2>
-    <p>CPU, GPU, memory, drives, network and battery in rings and charts: <b>each core's load with performance and efficiency cores apart</b>, the graphics card's engines and memory, memory pressure and what fills memory, read, write, download and upload speeds, and the processes using the most.</p>
-    <p><b>An add-on since 0.2.9:</b> System is built in and off until you switch it on under Add-ons. Off, there's no System tab and nothing reads the counters.</p>
-    <p>It reads Windows' own kernel counters and keeps the last minute while the page is closed, so the charts are full the moment it opens. That minute rests while your PC is locked, the screen is off or battery saver is on. Keeping it takes about a third of a millisecond each second, and the tray menu turns it off. No driver, no admin rights, and nothing leaves your PC.</p>
-    <p><b>New in 0.2.1, on a desktop: Power.</b> What the whole PC draws, split into the CPU, the graphics card and the rest. It comes from the power supply itself when it reports over USB (Corsair HXi and RMi, and MSI MEG and MPG Ai models), and is estimated otherwise: the CPU's and the graphics card's own readings plus about 40 W for the board, memory, drives and fans, labelled as an estimate. The graphics card's watts come from NVIDIA's driver; AMD and Intel cards aren't read yet, and without a card reading there's no estimate. It reads only while the System page is open. Laptops keep their Battery module.</p>
-    <p>On a Mac it reads macOS's own counters the way Stats does, and rests while the screen is asleep or the Mac is locked. On a Mac without a battery (a Mac mini, Studio, iMac or Mac Pro with Apple silicon), Power shows what the whole Mac draws, from its own sensor, the number Stats shows as System total; macOS doesn't split it by part. A MacBook keeps its Battery module.</p>
+    <h2 class="t-m" id="m-system-t">Your Mac at a glance.</h2>
+    <p>CPU, GPU, memory, drives, network and battery in rings and charts: <b>each core's load with performance and efficiency cores apart</b>, graphics load, memory pressure, read, write, download and upload speeds, and the processes using the most.</p>
+    <p><b>A free built-in add-on:</b> System stays off until you switch it on under Add-ons. Off, there's no System tab and nothing polls system counters.</p>
+    <p>It reads macOS's own counters directly, keeps a rolling minute of history while the page is closed, and rests while the screen is asleep or your Mac is locked. No driver, no admin rights, and nothing leaves your Mac.</p>
+    <p>On a Mac without a battery (a Mac mini, Studio, iMac or Mac Pro with Apple silicon), Power shows what the whole Mac draws from its own sensor. A MacBook keeps its Battery module.</p>
   </div>
 </dialog>
 <dialog class="more-sheet" id="m-phone" aria-labelledby="m-phone-t">
@@ -1942,8 +1644,8 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <p class="t-label">Phone drop and paired phones</p>
     <h2 class="t-m" id="m-phone-t">From your phone, from anywhere.</h2>
     <p><b>Phone drop:</b> open the Shelf, click Phone and scan the QR code with your phone's camera. Pick photos or files, tap Send, and the island asks before anything arrives. It works with iPhone and Android over your own Wi-Fi: nothing to install on the phone, and nothing goes through the internet. The phone can save what's on your Shelf too.</p>
-    <p><b>Paired phones:</b> click Pair a phone under Phone drop and scan the code once. After that, your phone finds this PC from anywhere: the same Wi-Fi, another Wi-Fi or mobile data, whenever Oyenza Studio is running. Files from your own phones go straight onto the Shelf, and the island tells you when they land.</p>
-    <p>Keep the page on your iPhone's Home Screen, or install it on Android, where Oyenza Studio joins the share sheet. The phone and the PC meet through drop.oyenza.com, and the files go straight between them over an encrypted link. Paired phones lists each phone with Remove.</p>
+    <p><b>Paired phones:</b> click Pair a phone under Phone drop and scan the code once. After that, your phone finds this Mac from anywhere: the same Wi-Fi, another Wi-Fi or mobile data, whenever Oyenza Studio is running — with no account required. Files from your own phones go straight onto the Shelf, and the island tells you when they land.</p>
+    <p>Keep the page on your iPhone's Home Screen, or install it on Android, where Oyenza Studio joins the share sheet. The phone and your Mac meet through drop.oyenza.com, and the files go straight between them over an encrypted WebRTC link. Paired phones lists each phone with Remove.</p>
   </div>
 </dialog>
 <dialog class="more-sheet" id="m-prayer" aria-labelledby="m-prayer-t">
@@ -1951,35 +1653,20 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   <div class="sheet-body">
     <p class="t-label">Prayer times · An add-on</p>
     <h2 class="t-m" id="m-prayer-t">Prayer times, for your city.</h2>
-    <p>Today's times as Kemenag RI publishes them for your kab/kota, the next prayer and how long until it, and the qibla. <b>New in 0.2.1:</b> the page counts down to the next prayer in hours, minutes and seconds, and shows today's five prayers on one arc, with the sun or the moon. <b>New in 0.2.10:</b> anywhere in the world. Type any city, or let the location find it: 33,000 cities, each with the method its country follows, on its own clock, summer time included. <b>Your computer's location finds the nearest of Kemenag's 517 places</b>, from Windows' location or the Mac's Location Services, and checks again when your laptop travels, or you type your city. The point stays on your computer: it only picks the place.</p>
-    <p>In the ten minutes before each prayer the island counts down, and when it's time it says so, with a short tone, the adzan, or nothing. <b>New in 0.2.25:</b> a clearer adzan, a new recording without the crowd and the echo of the old one ("The Adhan - Muslim Call to Prayer - Aaqib Azeez" by Atcovi, Wikimedia Commons, CC BY-SA 4.0). Checked against Kemenag's 2026 schedule: 98.2% of 227,367 times to the minute, none more than a minute off. Makkah, Madinah and Jeddah use Umm al-Qura.</p>
-    <p><b>New in 0.2.28: Kemenag or Muhammadiyah.</b> Click Change place and pick under Times and Hijri dates. Kemenag, the default, keeps Kemenag's schedule and the government's Hijri calendar (MABIMS, with the months the sidang isbat announced). Muhammadiyah (KHGT) gives places in Indonesia Majelis Tarjih's schedule, with Subuh at 18°, and the Kalender Hijriah Global Tunggal: one Hijri date for the whole world, as Muhammadiyah publishes it up to 1451 H, and worked out from the moon after that. Its times match khgt.muhammadiyah.or.id to the minute, or within one. Either way, today's Hijri date shows above the arc.</p>
-    <p><b>New in 0.2.3: on the Mac.</b> Prayer times is in the Mac's Add-ons tab too, with the adzan. Around a MacBook's notch the countdown sits beside the camera: the moon on the left, the minutes on the right.</p>
-    <p>Prayer times is an add-on: open the + at the end of the tabs and switch it on. It downloads then, 959 KB, checked against the fingerprint built into the app, and switching it off deletes its files.</p>
+    <p>Today's times as Kemenag RI publishes them for your kab/kota, the next prayer and how long until it, and the qibla. The page counts down to the next prayer in hours, minutes and seconds, and shows today's five prayers on one arc, with the sun or the moon. Type any of 33,000 cities worldwide, or let macOS Location Services find the nearest place automatically. Your coordinates stay on your Mac and are never saved or sent.</p>
+    <p>In the ten minutes before each prayer the island counts down, and when it's time it says so, with a short tone, the adzan, or nothing. Checked against Kemenag's 2026 schedule: 98.2% of 227,367 times to the minute, none more than a minute off. Makkah, Madinah and Jeddah use Umm al-Qura.</p>
+    <p><b>Kemenag or Muhammadiyah.</b> Click Change place and pick under Times and Hijri dates. Kemenag, the default, keeps Kemenag's schedule and the government's Hijri calendar (MABIMS). Muhammadiyah (KHGT) gives places in Indonesia Majelis Tarjih's schedule, with Subuh at 18°, and the Kalender Hijriah Global Tunggal. Around a MacBook's notch the countdown sits beside the camera: the moon on the left, the minutes on the right.</p>
+    <p>Prayer times is a free downloadable add-on: open the + at the end of the tabs and switch it on. It downloads 959 KB, checked against the fingerprint built into the app, and switching it off deletes its files.</p>
   </div>
 </dialog>
 <dialog class="more-sheet" id="m-script" aria-labelledby="m-script-t">
   <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
   <div class="sheet-body">
-    <p class="t-label new">New in 0.2.1 · An add-on</p>
+    <p class="t-label">Script reader · An add-on</p>
     <h2 class="t-m" id="m-script-t">A teleprompter, under your webcam.</h2>
     <p>Paste a script, or drop a .txt or .md file on the island while the Script page shows. <b>The line to say stays bright, with the next ones dim below it</b>, the way the Music page shows lyrics, and the reader moves a line at a time at the pace you pick: 60 to 300 words a minute, 140 to start.</p>
-    <p>Click the script to steer it from the keyboard: <kbd>Space</kbd> pauses, <kbd>←</kbd> and <kbd>→</kbd> step back or on a line, <kbd>↑</kbd> and <kbd>↓</kbd> change the pace, and <kbd>Esc</kbd> lets go. On Windows, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> pauses or resumes it from any app.</p>
-    <p><b>On Windows, the island is left out of screen shares and screen captures while the Script page shows</b>, so the people watching don't see your lines. On a Mac it shows in full-screen shares: macOS no longer lets an app keep itself out of them.</p>
-    <p>Script reader is an add-on that's built into the app, so there's nothing to download: open the + at the end of the tabs and switch it on, and a Script tab appears. Switched off, the island is as it was: no Script tab, no shortcut and nothing running for it. It's in the Mac's Add-ons tab too.</p>
-  </div>
-</dialog>
-<dialog class="more-sheet" id="m-games" aria-labelledby="m-games-t">
-  <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
-  <div class="sheet-body">
-    <p class="t-label">Show over games</p>
-    <h2 class="t-m" id="m-games-t">FPS, GPU and CPU, over your games.</h2>
-    <p>While a game fills the screen in borderless full-screen, the island becomes a small readout: frames per second, the graphics card's load and temperature, and the CPU's load. <b>New in 0.2.1, it stays over the game for as long as the game is in front</b>, like the overlays graphics apps have. Alt+Shift+F hides it until the next game, and pressing it again brings it back.</p>
-    <p>Staying adds about a frame of delay: any window over a borderless game makes Windows combine the two before they reach the screen. If you'd rather have no added delay, pick Peeks: System › Games › Readout › Peeks, or right-click the island › In full-screen apps › Only for a few seconds. The readout then shows for a few seconds when the game comes to the front, when the frame rate drops sharply, and when you press Alt+Shift+F.</p>
-    <p>Switch it on in System › Games, or right-click the island › In full-screen apps › Show FPS, GPU and CPU over games.</p>
-    <p>Frames are counted the way Intel's PresentMon and Xbox Game Bar count them, from Windows' own log of each frame a game shows. Nothing is loaded into the game, so anti-cheat has nothing to see. DirectX 9 to 12, Vulkan and OpenGL. The first time, Windows asks once for an admin OK, as Game Bar's FPS counter does, and FPS shows from your next sign-in. Over a full-screen app, Glass draws smoked glass instead of copying the screen.</p>
-    <p><b>Stays on top:</b> when another window covers the island, such as a browser left on top after full screen or an app set to stay on top, the island goes back on top. In full-screen games and videos you choose: right-click the island or open Settings, then In full-screen apps › Hide or Stay on top (on a Mac, the menu bar under Oyen's mark). Hide is the default. A game in exclusive full-screen mode still covers every window.</p>
-    <p><b>Over maximized windows it stays.</b> The island starts in the middle of the top edge, so over a maximized browser it can cover the tabs there. <b>Press the island and drag it left or right along the top edge</b>, out of the way: on Windows since 0.2.22, and on a Mac since 0.2.23. It stays where you leave it, also after a restart, and opens away from the screen's edge. To bring it back, drag it to the middle, or right-click it › Move island to the centre (on a Mac, it's in the menu bar's menu too). On a MacBook with a notch, Classic, Oyen and Glass stay at the camera, in the menu bar, where they don't cover the tabs; Pill's floating island drags, and slides back into the notch when it rests; Diorama's resting pill stays where you leave it. Or pick <b>Hidden until hover</b> as the idle look: while nothing plays, only an invisible strip stays at the top edge until you point at it. (0.2.4 and 0.2.5 stepped aside over maximized windows by default, which made the island seem to vanish; 0.2.6 drops that.)</p>
+    <p>Click the script to steer it from the keyboard: <kbd>Space</kbd> pauses, <kbd>←</kbd> and <kbd>→</kbd> step back or on a line, <kbd>↑</kbd> and <kbd>↓</kbd> change the pace, and <kbd>Esc</kbd> lets go.</p>
+    <p>Script reader is a free add-on built into the app, so there's nothing to download: open the + at the end of the tabs and switch it on, and a Script tab appears. Switched off, there's no Script tab and nothing running for it.</p>
   </div>
 </dialog>
 <dialog class="more-sheet" id="m-oyen" aria-labelledby="m-oyen-t">
@@ -2003,11 +1690,11 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   <div class="sheet-body">
     <p class="t-label">Glass</p>
     <h2 class="t-m" id="m-glass-t">The island, as liquid glass.</h2>
-    <p>Its edge bends and magnifies what's under it, the middle is frosted, a light runs along the rim, and it turns light or dark with what's behind it. The open island follows Windows' light or dark mode.</p>
+    <p>On macOS, Glass uses macOS's own native glass material — Liquid Glass on macOS 26 and a dark blur on macOS 14 and 15 — with a black strip where it meets the camera notch.</p>
     <ul>
-      <li>To draw the glass, Oyenza Studio copies the part of the screen behind its window (the island and the space it opens into) while Glass is on, and not while the island is hidden or the PC is locked. <b>The copy stays in your PC's memory, each new copy replaces the last, and it's never saved or sent.</b></li>
-      <li>While Glass is on, Windows leaves the island out of screenshots, recordings and screen sharing.</li>
-      <li>Glass also works on PCs whose colour settings make Windows draw the desktop in 16-bit colour, and on HDR displays. Where it can't copy the screen (Remote Desktop, Windows 10 before version 2004, some laptops), Glass draws smoked glass instead: the same shape and light over a see-through tint, and it stays in screenshots.</li>
+      <li>macOS draws the glass natively, so Oyenza Studio never captures your screen.</li>
+      <li>Dark tint keeps white text readable over any wallpaper.</li>
+      <li>If Glass looks flat, turn off Reduce transparency in System Settings › Accessibility › Display.</li>
       <li>Classic stays the default look.</li>
     </ul>
     <p>Open the island and press the gear, then <kbd>Theme</kbd> › <kbd>Glass</kbd>.</p>
@@ -2070,51 +1757,18 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   <div class="sheet-body">
     <p class="t-label">Mac</p>
     <h2 class="t-m" id="m-mac-t">On a Mac, it wraps the notch.</h2>
-    <p>On a MacBook with a camera notch, the island lives around it: what's playing sits either side of the camera, and the island opens downward from the notch when you point at it. On a Mac without a notch, or on another display, it hangs from the top of the screen as it does on Windows. Around the notch, the Oyen theme goes black like the notch itself, with Oyen's cream type, his orange and his face on it.</p>
+    <p>On a MacBook with a camera notch, the island lives around it: what's playing sits either side of the camera, and the island opens downward from the notch when you point at it. On a Mac without a notch, or on another display, it hangs cleanly from the top of the screen. Around the notch, the Oyen theme goes black like the notch itself, with Oyen's cream type, his orange and his face on it.</p>
     <ul>
       <li>Whatever plays: the Music and Spotify apps, YouTube, YouTube Music or Spotify in your browser, and any other player in the Mac's Now Playing, with synced lyrics from LRCLIB, or Apple Music's own with your token, and the reading under Japanese, Korean and Chinese lines, on the closed island too.</li>
-      <li>The focus timer, the Shelf with Phone drop over the same Wi-Fi, tasks, and the System add-on with your Mac's CPU, graphics, memory, drives, network, battery and busiest apps.</li>
-      <li>Pop-ups for volume, charging and Bluetooth headphones (without the battery level; macOS shows AirPods' own when they connect), the Classic, Oyen, Glass, Pill and Diorama themes, and start at login. Every option is in the menu bar, under Oyen's mark.</li>
-      <li>Full-screen apps: while a video, a game or a slideshow is full screen, the island stays out of its way and comes back after, as on Windows. Or it stays on top: the menu bar's In full-screen apps, or Settings.</li>
-      <li>Oyenza sign-in: money in and out, bills due and your last 7 days on the island, as on Windows. The Mac's key stays in a file only your Mac account can read.</li>
+      <li>The focus timer, the Shelf with Phone drop over Wi-Fi and Paired drop from any network, tasks, local Today, and the System add-on with your Mac's CPU, graphics, memory, drives, network, battery and busiest apps.</li>
+      <li>Pop-ups for volume, charging and Bluetooth headphones, the Classic, Oyen, Glass, Pill and Diorama themes, and start at login. Every option is in the menu bar, under Oyen's mark.</li>
+      <li>Full-screen apps: while a video, a game or a slideshow is full screen, the island stays out of its way and comes back after, or stays on top via the menu bar or Settings.</li>
       <li>Glass is macOS's own glass, Liquid Glass on macOS 26 and a dark blur before it, with a black strip where it meets the notch.</li>
-      <li>Pill: on a MacBook with a notch, the resting island goes back into the notch; music, the timer, the prayer countdown, pop-ups, notices and the open island float as the pill just below it. Without a notch it floats below the top of the screen, as on Windows.</li>
+      <li>Pill: on a MacBook with a notch, the resting island goes back into the notch; music, the timer, the prayer countdown, pop-ups, notices and the open island float as the pill just below it. Without a notch it floats below the top of the screen.</li>
       <li>Diorama: its resting pill floats just below the notch, where its picture shows, instead of going back into it, and stays where you drag it. Everything else hangs below the notch as Pill's does, in Diorama's frame.</li>
     </ul>
-    <p><b>New in 0.2.1:</b> Japanese readings and Script reader are add-ons in the Mac's Add-ons tab, so the download is about a third of what it was.</p>
-    <p><b>New in 0.2.3:</b> Prayer times, in the Mac's Add-ons tab: Location Services finds your city, or you type it, the adzan plays when it's time, and around the notch the countdown sits beside the camera.</p>
-    <p><b>New in 0.2.23:</b> move the island. On a Mac without a notch, or on another display, press it and drag it left or right along the top edge, in every theme. On a MacBook with a notch, Pill's floating island drags the same way and slides back into the notch to rest; Classic, Oyen and Glass stay at the camera. Move island to the centre, in the menu bar's menu, brings it back.</p>
-    <p>macOS 14 or later, on Apple silicon or Intel. One app for both, <span data-release-copy="mac-size">5.3&nbsp;MB</span>. It's signed with an Apple Developer ID and checked by Apple, so it opens like any Mac app.</p>
-  </div>
-</dialog>
-<dialog class="more-sheet" id="m-oyenza" aria-labelledby="m-oyenza-t">
-  <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
-  <div class="sheet-body">
-    <p class="t-label">Oyenza account · On Windows and Mac · Steps new in 0.2.5</p>
-    <h2 class="t-m" id="m-oyenza-t">Your Oyenza, at the top of your screen.</h2>
-    <p>Sign in with your <a class="link" href="https://oyenza.app">oyenza.app</a> account the way you sign in on a TV: press the gear, choose Sign in with Oyenza, and approve the code the island shows at oyenza.app/connect. No password is ever typed into Oyenza Studio. An Oyenza page then joins the island.</p>
-    <ul>
-      <li><b>Your Oyenza, live, by day.</b> Every transaction of the last 7 days, money in and out, newest first. Pick a day on the strip, and what's logged while you look glows.</li>
-      <li><b>Money in and out as it happens.</b> A notice when Oyenza logs money coming in or going out, with the amount hidden until you click Show.</li>
-      <li><b>Bills before they're due.</b> Subscriptions and card due dates for the next 30 days, and a reminder the day before each one.</li>
-      <li><b>Note a spend in a second.</b> Type "kopi 25rb" on the Oyenza page and press Enter: it goes straight to Oyenza, with 10 seconds to undo.</li>
-      <li><b>Your steps.</b> In Oyenza on your phone, turn on Show on Oyenza Studio under your steps in Health (Sehat), and the Health page shows your daily steps, distance and active energy for the last 7 days, with a notice when you reach your goal.</li>
-    </ul>
-    <p>Signing in is optional. This computer gets a key of its own, never your password: it sees your last 7 days of transactions and the bills due, and saves the spends you type: never balances, account numbers, notes or receipts. With Show on Oyenza Studio on, it also gets your daily step totals for the last 7 days, kept in memory only; sleep, heart rate and weight stay on your phone. Disconnect it in the island's Settings, or in oyenza.app under Connected apps.</p>
-  </div>
-</dialog>
-<dialog class="more-sheet" id="m-install-win" aria-labelledby="m-install-win-t">
-  <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
-  <div class="sheet-body">
-    <p class="t-label">Windows 10 and 11</p>
-    <h2 class="t-m" id="m-install-win-t">Ready in under a minute.</h2>
-    <ol>
-      <li><b>Download the installer:</b> Oyenza-Studio-Setup.exe, from the latest release on GitHub. A portable zip is on the <a class="link" href="https://github.com/lucacadalora/oyenza-studio/releases">Releases</a> page too.</li>
-      <li><b>Run it.</b> It installs just for you and needs no admin rights.</li>
-      <li><b>If Windows warns you:</b> builds aren't code-signed yet, so SmartScreen may say "Windows protected your PC". Choose More info, then Run anyway. If Smart App Control is on, Windows won't run unsigned apps at all; a Microsoft Store version is on the way.</li>
-    </ol>
-    <h4>Where things live</h4>
-    <p>Your data: <code>%APPDATA%\Poni\</code>. Cache and log: <code>%LOCALAPPDATA%\Poni\</code>. Uninstalling removes the app, cache and log, and keeps your data.</p>
+    <p>Japanese readings, Prayer times, Script reader, System, Stocks, Caffeine, and Screen recorder are all free add-ons in the Add-ons tab.</p>
+    <p>macOS 14 or later, on Apple silicon or Intel. One app for both, <span data-release-copy="mac-size">5.3&nbsp;MB</span>.</p>
   </div>
 </dialog>
 <dialog class="more-sheet" id="m-install-mac" aria-labelledby="m-install-mac-t">
@@ -2135,118 +1789,27 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   <form method="dialog"><button class="sheet-x" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></form>
   <div class="sheet-body">
     <p class="t-label">Everything new</p>
-    <h2 class="t-m" id="m-new-t">Release by release.</h2>
-    <h4>New in 0.2.29</h4>
+    <h2 class="t-m" id="m-new-t">Highlights by release.</h2>
+    <h4>Caffeine &amp; Diorama</h4>
     <ul class="new-list">
-      <li><i class="ic" style="--c:#5e5ce6"><svg class="ico"><use href="#i-moon"/></svg></i><span><b>Kemenag or Muhammadiyah in Advanced settings</b>Advanced settings › Prayer times has the choice the Prayer tab has: follow Kemenag or Muhammadiyah (KHGT), for the times and the Hijri dates.</span></li>
+      <li><i class="ic" style="--c:#8a5a36"><svg class="ico"><use href="#i-coffee"/></svg></i><span><b>Caffeine, until bedtime</b>Log espresso shots, cups, or custom drinks, see remaining caffeine hour by hour, and get a Last call reminder before bedtime. Completely local.</span></li>
+      <li><i class="ic" style="--c:#6f9048"><svg class="ico"><use href="#i-diorama"/></svg></i><span><b>Diorama theme with glass ball slider</b>A pixel-art resting pill whose sky follows your clock, with a draggable glass ball that scrubs between day and night.</span></li>
+      <li><i class="ic" style="--c:#5e5ce6"><svg class="ico"><use href="#i-moon"/></svg></i><span><b>Kemenag or Muhammadiyah (KHGT)</b>Prayer times supports both Kemenag RI and Muhammadiyah (Majelis Tarjih &amp; KHGT Hijri calendar), plus a clearer adzan recording.</span></li>
     </ul>
-    <h4>New in 0.2.26</h4>
+    <h4>macOS experience</h4>
     <ul class="new-list">
-      <li><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-tag"/></svg></i><span><b>See what Pro brings</b>The Add-ons tab lists every Pro feature, and a click says what it does. AI usage is part of Studio Pro from this version, next to Meeting notes, the IELTS coach and the Downloader.</span></li>
-      <li><i class="ic" style="--c:#00c7be"><svg class="ico"><use href="#i-meter"/></svg></i><span><b>Claude's new plan name</b>Claude's old Max 20x plan reads Ultra 10x on the AI tab. On a Mac, since 0.2.25, the tab also shows Antigravity's 5-hour and weekly limits for each group of models. Part of Studio Pro.</span></li>
+      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Settings in the island &amp; native Advanced settings</b>Quick toggles right in the island, plus a native macOS Advanced settings window.</span></li>
+      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-laptop"/></svg></i><span><b>Drag the island &amp; wrap the notch</b>Classic, Oyen, and Glass wrap a MacBook's notch; on non-notch displays and in Pill/Diorama, drag the island anywhere along the top edge.</span></li>
+      <li><i class="ic" style="--c:#30d158"><svg class="ico"><use href="#i-stocks"/></svg></i><span><b>Stocks, System, Script reader &amp; Screen recorder</b>All 7 add-ons are free and built for macOS, staying dormant until you switch them on.</span></li>
+      <li><i class="ic" style="--c:#af52de"><svg class="ico"><use href="#i-lang"/></svg></i><span><b>Sing along</b>Japanese, Korean, and Chinese lines show their reading in Latin letters on the Music page and closed island.</span></li>
     </ul>
-    <h4>New in 0.2.25</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#5e5ce6"><svg class="ico"><use href="#i-moon"/></svg></i><span><b>A clearer adzan</b>Prayer times plays a new recording of the adzan: clear and full, without the crowd and the echo of the old one. The add-on is 959&nbsp;KB now, half its old size.</span></li>
-    </ul>
-    <h4>New in 0.2.22</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Move the island</b>Press the island and drag it along the top edge, out of your browser's tabs. It stays there, and opens away from the edge. On Windows; on a Mac too from 0.2.23, in every theme without a notch, and in Pill and Diorama around a MacBook's notch.</span></li>
-    </ul>
-    <h4>New in 0.2.21</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Settings in the island again</b>The gear opens Settings in the island: your account, the theme, the idle look and the switches you use most. Its last row, Advanced settings, opens every setting in a window. On Windows and Mac.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Advanced settings that glide</b>Every setting in one window, light or dark like your system. Switches slide and highlights glide at your screen's own rate, up to 144 frames a second, on Windows and Mac.</span></li>
-    </ul>
-    <h4>New in 0.2.19</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-tag"/></svg></i><span><b>Meeting notes on the Mac</b>Oyen listens to your call through your Mac's microphone and its own sound, then writes the summary, the decisions and the whole transcript. Studio Pro; the Mac's own sound needs macOS 14.2 or later.</span></li>
-      <li><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-tag"/></svg></i><span><b>The IELTS coach</b>Oyen asks IELTS Speaking questions out loud, listens to your answers and gives you a band. Studio Pro, now on Windows and Mac.</span></li>
-      <li><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-tag"/></svg></i><span><b>The Downloader</b>Paste a link, pick Video or Sound, and watch it come in to Downloads and the Shelf. Studio Pro, on Windows and Mac. Only what you have the right to keep.</span></li>
-    </ul>
-    <h4>New in 0.2.16</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#00c7be"><svg class="ico"><use href="#i-meter"/></svg></i><span><b>A tab for your AI plans</b>What's left of Codex, Claude Code, OpenCode Go and more, and when each one resets. Switch on a heads-up before you run out.</span></li>
-      <li><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-tag"/></svg></i><span><b>Meeting notes</b>Oyen listens to your call, then writes it up: the summary, action items and the whole transcript. Studio Pro, on Windows; on the Mac too from 0.2.19.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Only the tabs you use</b>Switch off Music, Today, Shelf, Tasks or Focus under Tabs in Settings, and it leaves the tab row.</span></li>
-      <li><i class="ic" style="--c:#5e5ce6"><svg class="ico"><use href="#i-moon"/></svg></i><span><b>OK on the prayer countdown</b>In the ten minutes before a prayer, OK puts the countdown away, and your song's lyrics come back until the adzan.</span></li>
-    </ul>
-    <h4>New in 0.2.15</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-laptop"/></svg></i><span><b>Opens like any Mac app</b>The Mac app is signed and checked by Apple. The first time, the Mac only asks whether to open it: no more Open Anyway.</span></li>
-    </ul>
-    <h4>New in 0.2.14</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>The menu keeps it open</b>Right-click the open island and it stays open under the menu. It used to close as soon as the menu came up.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Always up to date</b>Studio always looks for new versions, so the switch for it is gone. Settings shows your version, with Check now beside it.</span></li>
-      <li><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-island"/></svg></i><span><b>Bluetooth, only your headphones</b>Pop-ups come for the headphones and speakers paired with your PC, once they've connected. Devices nearby and blips stay quiet.</span></li>
-    </ul>
-    <h4>New in 0.2.13</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Updates within the hour</b>Check for updates… in the menu, and new versions reach you within the hour.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Check now</b>Check now in Settings, and Update available stays until you install or hide it.</span></li>
-      <li><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-island"/></svg></i><span><b>Lyrics stay on</b>Music in Zen or Firefox keeps its bar and lyrics. They used to vanish a few minutes into a song until you paused and played.</span></li>
-    </ul>
-    <h4>New in 0.2.12</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#30d158"><svg class="ico"><use href="#i-stocks"/></svg></i><span><b>Stocks gets its prices</b>The tab asks oyenza.trade as soon as it opens, so the IHSG and your stocks fill in at once. In 0.2.11 it never asked and kept saying Getting prices.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Mac updates in place</b>A copy in Applications downloads the next version itself. Then Install now, or Install on next start, like on Windows.</span></li>
-    </ul>
-    <h4>New in 0.2.11</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#30d158"><svg class="ico"><use href="#i-stocks"/></svg></i><span><b>Stocks</b>The IHSG and up to 10 IDX stocks, with the day's line and a chart over a day, a month or a year. From oyenza.trade, 10 minutes behind IDX.</span></li>
-    </ul>
-    <h4>New in 0.2.10</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#ff3b30"><svg class="ico"><use href="#i-cal"/></svg></i><span><b>Today shows the weeks ahead</b>Five weeks at a glance beside your schedule: the meeting on now with Join, then every day that has something. Click a date to jump there.</span></li>
-      <li><i class="ic" style="--c:#5e5ce6"><svg class="ico"><use href="#i-moon"/></svg></i><span><b>Prayer times anywhere</b>Type any city in the world, or let your location find it.</span></li>
-    </ul>
-    <h4>New in 0.2.9</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-laptop"/></svg></i><span><b>YouTube and Spotify on the Mac</b>Music from your browser (YouTube, YouTube Music, Spotify on the web) and every other player on your Mac shows on the island, with lyrics.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-laptop"/></svg></i><span><b>Pill on a MacBook</b>At rest, Pill goes back into the notch. Music, the timer and pop-ups float as the pill below it.</span></li>
-      <li><i class="ic" style="--c:#f0892e"><svg class="ico"><use href="#i-wallet"/></svg></i><span><b>Oyen is the Oyenza tab</b>He waves as the island opens, follows your pointer over the tabs and hops when you click him. Today now sits beside Music.</span></li>
-      <li><i class="ic" style="--c:#ff9f0a"><svg class="ico"><use href="#i-addons"/></svg></i><span><b>System and Health are add-ons</b>Both stay off until you switch them on, so the island does less at rest. Clipboard history is gone.</span></li>
-    </ul>
-    <h4>New in 0.2.7</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#32ade6"><svg class="ico"><use href="#i-layers"/></svg></i><span><b>Taps go through</b>On a touch screen, taps beside and below the island reach the app under it, as mouse clicks always did.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-laptop"/></svg></i><span><b>Hide and seek</b>On a MacBook with a notch, the eyes peek out beside the camera, follow your pointer and duck behind it to cross.</span></li>
-    </ul>
-    <h4>New in 0.2.6</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#32ade6"><svg class="ico"><use href="#i-layers"/></svg></i><span><b>The island stays</b>Over a maximized window it stays on screen again, in every theme. Want the top edge clear? Idle look › Hidden until hover.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>New versions, told</b>The island says when a new version is out. Hide it, or open the Update sheet to see what's new.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-gear"/></svg></i><span><b>Install from the island</b>On Windows, and on a Mac since 0.2.12, the new version downloads first. Then Install now, or Install on next start.</span></li>
-      <li><i class="ic" style="--c:#0071e3"><svg class="ico"><use href="#i-download"/></svg></i><span><b>A Mac installer</b>The Mac download opens as a window: drag Oyenza Studio into Applications.</span></li>
-    </ul>
-    <h4>New in 0.2.5</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-steps"/></svg></i><span><b>Your steps</b>Turn on Show on Oyenza Studio in Oyenza on your phone, and your week's steps show on the Health page.</span></li>
-      <li><i class="ic" style="--c:#f0892e"><svg class="ico"><use href="#i-wallet"/></svg></i><span><b>Oyenza on the Mac</b>Sign in on a Mac too: money notices, bills due and your last 7 days, as on Windows.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-laptop"/></svg></i><span><b>More of Windows on the Mac</b>Headphone pop-ups, out of the way in full-screen apps, and Power on a Mac mini, Studio or iMac.</span></li>
-    </ul>
-    <h4>New in 0.2.3</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#af52de"><svg class="ico"><use href="#i-lang"/></svg></i><span><b>Sing along</b>Japanese, Korean and Chinese lines show their reading in Latin letters on the closed island, right under the line.</span></li>
-    </ul>
-    <h4>New in 0.2.1</h4>
-    <ul class="new-list">
-      <li><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-island"/></svg></i><span><b>Lyrics on the island</b>The line being sung shows on the closed island in every look, as it does in Pill.</span></li>
-      <li><i class="ic" style="--c:#5e5ce6"><svg class="ico"><use href="#i-moon"/></svg></i><span><b>Prayer times</b>A countdown to the next prayer and today's five on one arc. On the Mac too, with the adzan.</span></li>
-      <li><i class="ic" style="--c:#a2845e"><svg class="ico"><use href="#i-script"/></svg></i><span><b>Script reader</b>A teleprompter under your webcam. An add-on that's built in, off until you switch it on.</span></li>
-      <li><i class="ic" style="--c:#ff375f"><svg class="ico"><use href="#i-game"/></svg></i><span><b>Show over games</b>The readout stays over the game. Peeks, if you'd rather have no added delay.</span></li>
-      <li><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-gauge"/></svg></i><span><b>Power</b>What your whole desktop PC draws, from its power supply or an estimate.</span></li>
-      <li><i class="ic" style="--c:#8e8e93"><svg class="ico"><use href="#i-laptop"/></svg></i><span><b>A lighter Mac app</b>About a third of the download: Japanese readings are an add-on now.</span></li>
-    </ul>
-    <p>Every release's full notes are <a href="https://github.com/lucacadalora/oyenza-studio/releases">on GitHub</a>.</p>
+    <p>Full source and notes are <a href="https://github.com/lucacadalora/oyenza-studio/releases">on GitHub</a>.</p>
   </div>
 </dialog>
 
 <script>
 (function () {
   var root = document.documentElement;
-  var WIN = 'https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Setup.exe';
   var MAC = 'https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Mac.dmg';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var desk = window.matchMedia('(min-width: 1024px)');
@@ -2493,30 +2056,15 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
   });
 
-  // ---- On a Mac (not an iPad, which also says "Mac"), downloads offer the Mac app first.
-  var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
-  var primary = document.querySelector('.hero .dl-primary'), other = document.querySelector('.hero .dl-other');
-  if (/^Mac/i.test(platform) && !(navigator.maxTouchPoints > 1)) {
-    document.querySelectorAll('[data-download="bar"]').forEach(function (a) {
-      a.href = MAC;
-      a.setAttribute('data-release', 'mac-link');
-    });
-    document.querySelectorAll('[data-download-label]').forEach(function (s) { s.textContent = 'Download for Mac'; });
-    primary.href = MAC; primary.setAttribute('data-release', 'mac-link');
-    other.href = WIN; other.removeAttribute('data-release'); other.textContent = 'Download for Windows';
-  }
-  // On a phone the downloads lead to Get Oyenza Studio, which there sends the link to your computer. The head
-  // script sets .phone with the same check, so the page paints right the first time.
+  // ---- On a phone the downloads lead to Get Oyenza Studio, which there sends the link to your Mac.
+  var primary = document.querySelector('.hero .dl-primary');
   var phone = document.documentElement.classList.contains('phone');
   if (phone) {
     [document.querySelector('.top-dl'), document.querySelector('.side-dl'), primary].forEach(function (a) { if (a) { a.href = '#get'; a.removeAttribute('data-release'); } });
-    document.querySelectorAll('.side-dl [data-download-label]').forEach(function (s) { s.textContent = 'Send to your computer'; });
-    other.hidden = true;
+    document.querySelectorAll('.side-dl [data-download-label]').forEach(function (s) { s.textContent = 'Send to your Mac'; });
   }
 
-  // ---- Send it to your computer. The link keeps this visit's utm tags (a creator's link, say) and adds
-  // utm_content=send-to-pc, so the visit it brings on the computer counts for the same place. Nothing leaves the
-  // phone except through the visitor's own share sheet, WhatsApp or mail app.
+  // ---- Send it to your Mac. The link keeps this visit's utm tags and adds utm_content=send-to-pc.
   (function () {
     var q = new URLSearchParams(location.search), keep = new URLSearchParams();
     ['utm_source', 'utm_medium', 'utm_campaign'].forEach(function (k) { var v = q.get(k); if (v) keep.set(k, v.slice(0, 100)); });
@@ -2529,10 +2077,10 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     }
     var card = document.getElementById('send');
     if (!card) return;
-    var what = 'Oyenza Studio for my computer';
+    var what = 'Oyenza Studio for my Mac';
     var share = card.querySelector('[data-send="share"]'), copy = card.querySelector('[data-send="copy"]'), field = document.getElementById('send-url');
     card.querySelector('[data-send="whatsapp"]').href = 'https://wa.me/?text=' + encodeURIComponent(what + ': ' + url);
-    card.querySelector('[data-send="email"]').href = 'mailto:?subject=' + encodeURIComponent(what) + '&body=' + encodeURIComponent('Open this on your computer to get Oyenza Studio:\n\n' + url);
+    card.querySelector('[data-send="email"]').href = 'mailto:?subject=' + encodeURIComponent(what) + '&body=' + encodeURIComponent('Open this on your Mac to get Oyenza Studio:\n\n' + url);
     if (navigator.share) {
       share.hidden = false;
       share.addEventListener('click', function () { navigator.share({ title: 'Oyenza Studio', text: what, url: url }).catch(function () {}); });
@@ -2551,21 +2099,18 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     var src = document.querySelector('[data-release="' + key + '"]');
     if (src) document.querySelectorAll('[data-release-copy="' + key + '"]').forEach(function (el) { el.textContent = src.textContent; });
   }
-  ['version', 'size', 'mac-size'].forEach(copy);
+  ['version', 'mac-size'].forEach(copy);
   if (window.fetch) {
     fetch('https://api.github.com/repos/lucacadalora/oyenza-studio/releases/latest')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (rel) {
         if (!rel || !/^v\d/.test(rel.tag_name || '')) return;
-        var setup = (rel.assets || []).filter(function (a) { return a.name === 'Oyenza-Studio-Setup.exe'; })[0];
         var dmg = (rel.assets || []).filter(function (a) { return a.name === 'Oyenza-Studio-Mac.dmg'; })[0];
         fill('version', function (el) { el.textContent = rel.tag_name.slice(1); });
-        if (setup) fill('size', function (el) { el.textContent = (setup.size / 1e6).toFixed(1) + ' MB'; });
         if (dmg) fill('mac-size', function (el) { el.textContent = (dmg.size / 1e6).toFixed(1) + ' MB'; });
-        // A release without the Mac app yet: its buttons open the release instead of a missing file.
         else if (rel.html_url) fill('mac-link', function (el) { el.href = rel.html_url; });
         if (rel.html_url) fill('notes', function (el) { el.href = rel.html_url; });
-        ['version', 'size', 'mac-size'].forEach(copy);
+        ['version', 'mac-size'].forEach(copy);
       })
       .catch(function () {});
   }
