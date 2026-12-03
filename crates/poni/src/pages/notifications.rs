@@ -65,7 +65,7 @@ type Button = (&'static str, NotifyCmd, bool);
 
 /// What the line under the title says, and the buttons beside it (right to left).
 fn access_look(access: NotifyAccess, locale: Locale) -> (&'static str, Vec<Button>) {
-    let settings: Button = (tr(locale, "System settings", "系统设置"), NotifyCmd::OpenWindowsSettings, false);
+    let settings: Button = (tr(locale, "System settings", "系统设置"), NotifyCmd::OpenSystemSettings, false);
     match access {
         NotifyAccess::Unknown => (tr(locale, "Checking notification access\u{2026}", "正在检查通知权限\u{2026}"), vec![]),
         NotifyAccess::NoPackage => (tr(locale, "Notification listening is unavailable in this build.", "当前版本暂不支持监听系统通知。"), vec![]),
@@ -170,8 +170,8 @@ mod tests {
     fn allow_shows_only_while_windows_can_be_asked() {
         let asks = |a| access_look(a, Locale::En).1.into_iter().map(|b| b.1).collect::<Vec<_>>();
         assert_eq!(asks(NotifyAccess::Ask), [NotifyCmd::Ask]);
-        assert_eq!(asks(NotifyAccess::Unanswered), [NotifyCmd::Ask, NotifyCmd::OpenWindowsSettings]);
-        assert_eq!(asks(NotifyAccess::Denied), [NotifyCmd::OpenWindowsSettings]);
+        assert_eq!(asks(NotifyAccess::Unanswered), [NotifyCmd::Ask, NotifyCmd::OpenSystemSettings]);
+        assert_eq!(asks(NotifyAccess::Denied), [NotifyCmd::OpenSystemSettings]);
         for a in [NotifyAccess::Unknown, NotifyAccess::NoPackage, NotifyAccess::Asking, NotifyAccess::Allowed, NotifyAccess::Failed] {
             assert!(asks(a).is_empty(), "{a:?}");
         }

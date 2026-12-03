@@ -924,7 +924,7 @@ fn status_line(st: &AppState, board: Option<&Board>) -> (String, bool) {
             };
             (text, true)
         }
-        (Some(b), None) => (b.status(st.unix), b.stale),
+        (Some(b), None) => (b.status_for(st.unix, locale), b.stale),
         (None, _) => (String::new(), false),
     }
 }

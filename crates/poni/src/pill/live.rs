@@ -23,6 +23,7 @@ use crate::ui::Ui;
 use poni_core::datetime::fmt_countdown;
 use poni_core::frames::fmt_fps;
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::Locale;
 use poni_core::pomodoro::Phase;
 use poni_core::prayer::Prayer;
 use poni_core::svgpath::Seg;
@@ -122,7 +123,7 @@ pub fn is_live(a: Activity, _st: &AppState) -> Option<bool> {
 // every later one fits (the island just retargets on the second frame of
 // its morph). Only the drawing thread touches these.
 thread_local! {
-    static PRAYER_FIT: Cell<Option<(Prayer, f32)>> = const { Cell::new(None) };
+    static PRAYER_FIT: Cell<Option<(Prayer, Locale, f32)>> = const { Cell::new(None) };
     static GAME_FIT: Cell<Option<(GameKey, f32)>> = const { Cell::new(None) };
 }
 
@@ -233,19 +234,23 @@ fn prayer_style(col: Color) -> TextStyle {
 }
 
 /// The line's slot: the prayer's name and two digits of minutes.
-fn prayer_slot_text(p: Prayer) -> String {
-    format!("{} 00 min", p.name())
+fn prayer_slot_text(p: Prayer, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{} 00 min", p.name()),
+        Locale::ZhCn => format!("{} 00 分钟", p.name()),
+    }
 }
 
 fn prayer_w(st: &AppState) -> f32 {
     let Some((prayer, _)) = prayer_countdown(st) else { return 150.0 };
-    if let Some((p, w)) = PRAYER_FIT.with(Cell::get) {
-        if p == prayer {
+    let locale = st.locale();
+    if let Some((p, l, w)) = PRAYER_FIT.with(Cell::get) {
+        if p == prayer && l == locale {
             return w;
         }
     }
     // Before the first frame: about 7 DIPs a character at 13 semibold.
-    (GLYPH_INSET + MOON + MOON_GAP + 7.0 * prayer_slot_text(prayer).chars().count() as f32 + PRAYER_OK_ROOM).ceil()
+    (GLYPH_INSET + MOON + MOON_GAP + 7.0 * prayer_slot_text(prayer, locale).chars().count() as f32 + PRAYER_OK_ROOM).ceil()
 }
 
 /// A filled crescent `d` across centred on `c`: Poni's moon icon, filled
@@ -267,16 +272,20 @@ pub(crate) fn moon(ui: &mut Ui, c: Point, d: f32, col: Color) {
 
 fn draw_prayer(ui: &mut Ui, st: &AppState, body: Rect) {
     let Some((prayer, left)) = prayer_countdown(st) else { return };
+    let locale = st.locale();
     let col = st.accent;
     let ts = prayer_style(col);
-    let (slot, _) = ui.c.measure(&prayer_slot_text(prayer), &ts, 400.0);
+    let (slot, _) = ui.c.measure(&prayer_slot_text(prayer, locale), &ts, 400.0);
     let w = (GLYPH_INSET + MOON + MOON_GAP + slot + PRAYER_OK_ROOM).ceil();
-    PRAYER_FIT.with(|f| f.set(Some((prayer, w))));
+    PRAYER_FIT.with(|f| f.set(Some((prayer, locale, w))));
     // The pill keeps the two-digit width; the moon and the line centre
     // left of the OK as one group, so "8 min" doesn't leave a gap before
     // it. They shift half a digit once, at "10 min" to "9 min", as the
     // text changes.
-    let text = format!("{} {left} min", prayer.name());
+    let text = match locale {
+        Locale::En => format!("{} {left} min", prayer.name()),
+        Locale::ZhCn => format!("{} {left} 分钟", prayer.name()),
+    };
     let (tw, _) = ui.c.measure(&text, &ts, 400.0);
     let end = draw_prayer_ok(ui, body);
     let content = MOON + MOON_GAP + tw;

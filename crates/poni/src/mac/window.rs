@@ -105,6 +105,40 @@ pub fn is_ime_composing() -> bool {
     })
 }
 
+/// Called when `NSWorkspaceDidActivateApplicationNotification` fires (the user
+/// switched to another app, or activated our Settings window). Even if IME
+/// composition was in progress, force-discard marked text and drop Island text
+/// focus so the panel never gets stuck open with stale Preedit.
+pub fn on_external_app_activated() {
+    if is_ime_composing() || WANT_KEY.load(Ordering::Relaxed) {
+        discard_marked_text();
+        crate::app::on_resign_key_force();
+    }
+}
+
+/// Pure focus-resign transition shared by `on_resign_key` and `on_resign_key_force`:
+/// - Normal resign (`force == false`) is skipped while IME composition is active
+///   so macOS candidate windows do not drop text focus or Preedit prematurely.
+/// - Forced resign (`force == true`, e.g. external app activation) unconditionally
+///   discards marked text, clears `input` focus/Preedit, and drops `text_focus`.
+/// Returns `true` when focus was cleared and the caller should schedule collapse/redraw.
+pub(crate) fn apply_focus_resign(text_focus: &mut bool, input: &mut crate::ui::Input, force: bool) -> bool {
+    if !force && is_ime_composing() {
+        return false;
+    }
+    if force {
+        discard_marked_text();
+    }
+    if *text_focus || !input.preedit.is_empty() {
+        *text_focus = false;
+        input.clear_focus();
+        sync_ime(false, None);
+        true
+    } else {
+        false
+    }
+}
+
 fn extract_objc_string(obj: &AnyObject) -> String {
     if let Some(s) = obj.downcast_ref::<NSString>() {
         s.to_string()
@@ -845,5 +879,34 @@ mod tests {
         assert_eq!(selector_to_key_input(sel!(moveToEndOfLine:)), Some(KeyInput::End));
         assert_eq!(selector_to_key_input(sel!(cancelOperation:)), Some(KeyInput::Escape));
         assert_eq!(selector_to_key_input(sel!(noop:)), None);
+    }
+
+    #[test]
+    fn forced_external_resign_clears_preedit_and_text_focus_while_normal_resign_preserves_composition() {
+        // Seed active IME composition + focused text input.
+        sync_ime(true, Some(Rect::new(10.0, 20.0, 2.0, 16.0)));
+        IME_STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.marked_text = "nihao".into();
+            s.selected_range = NSRange::new(0, 5);
+        });
+        let mut text_focus = true;
+        let mut input = crate::ui::Input::default();
+        input.focused = Some(crate::ui::wid("tasks.input"));
+        input.preedit = crate::ui::PreeditState { text: "nihao".into(), selected_range: Some((0, 5)) };
+
+        // Normal resignKeyWindow while composing (e.g. IME candidate popup) preserves focus & preedit.
+        assert!(!apply_focus_resign(&mut text_focus, &mut input, false));
+        assert!(text_focus);
+        assert!(is_ime_composing());
+        assert_eq!(input.preedit.text, "nihao");
+        assert!(input.focused.is_some());
+
+        // Forced external resign (user switched to another app mid-composition) clears everything.
+        assert!(apply_focus_resign(&mut text_focus, &mut input, true));
+        assert!(!text_focus);
+        assert!(!is_ime_composing());
+        assert!(input.preedit.is_empty());
+        assert!(input.focused.is_none());
     }
 }

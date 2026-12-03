@@ -44,7 +44,7 @@ use objc2_core_graphics::CGContext;
 use objc2_foundation::{NSLocale, NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSTimer};
 use poni_core::addons::{Status as AddonStatus, JAPANESE_READINGS, PRAYER_TIMES, SYSTEM};
 use poni_core::frametime::MotionStats;
-use poni_core::i18n::{resolve_system_locale, Locale};
+use poni_core::i18n::{resolve_system_locale, tr, Locale};
 use poni_core::phonedrop::{Event as PhoneEvent, QrMatrix};
 use poni_core::geom::{palette, Color, Point, Rect};
 use poni_core::look::{Look, Material};
@@ -327,6 +327,10 @@ pub fn on_resign_key() {
     enter(|a| a.on_resign_key());
 }
 
+pub fn on_resign_key_force() {
+    enter(|a| a.on_resign_key_force());
+}
+
 pub fn on_menu(cmd: MenuCmd) {
     enter(|a| a.on_menu(cmd));
 }
@@ -522,8 +526,6 @@ pub struct App {
     smoke_devices: Option<(u32, Result<(), i32>)>,
     /// The smoke run's full-screen window (a second copy of the app).
     smoke_full_screen: Option<std::process::Child>,
-    /// The Oyenza step's POST through the Mac's HTTP client: (arrived and answered, what happened).
-    smoke_post: Option<(bool, String)>,
     /// The Caffeine steps: the drinks in the log before the one they add.
     smoke_drinks: Option<usize>,
     /// The island floated on the last frame (Pill letting go of the notch).
@@ -646,7 +648,6 @@ impl App {
             smoke_point: None,
             smoke_devices: None,
             smoke_full_screen: None,
-            smoke_post: None,
             smoke_drinks: None,
             was_floating: false,
             rec_port: None,
@@ -694,12 +695,29 @@ impl App {
             self.start_sysmon();
         }
         if self.first_run && self.smoke.is_none() {
-            let place = if self.screen.notch.is_some() { "Point at the notch to open it" } else { "Point at the island to open it" };
-            self.st.notify(Icon::CheckCircle, self.st.accent, "Oyenza Studio is on", place, 6.0, None);
+            let locale = self.st.locale();
+            let place = if self.screen.notch.is_some() {
+                tr(locale, "Point at the notch to open it", "将鼠标移至灵动岛即可展开")
+            } else {
+                tr(locale, "Point at the island to open it", "将鼠标移至灵动岛即可展开")
+            };
+            self.st.notify(Icon::CheckCircle, self.st.accent, tr(locale, "Oyenza Studio is on", "Oyenza Studio 已开启"), place, 6.0, None);
         }
         if self.smoke.is_none() {
             if let Some(dir) = services::trash_app_from_before_rename() {
-                self.st.notify(Icon::Trash, self.st.accent, "Oyen Poni is now Oyenza Studio", format!("The old copy in {dir} is in the Trash"), 8.0, None);
+                let locale = self.st.locale();
+                let sub = match locale {
+                    Locale::En => format!("The old copy in {dir} is in the Trash"),
+                    Locale::ZhCn => format!("{dir} 中的旧版本已移至废纸篓"),
+                };
+                self.st.notify(
+                    Icon::Trash,
+                    self.st.accent,
+                    tr(locale, "Oyen Poni is now Oyenza Studio", "Oyen Poni 已更名为 Oyenza Studio"),
+                    sub,
+                    8.0,
+                    None,
+                );
             }
         }
         if self.smoke.is_some() {
@@ -1193,7 +1211,15 @@ impl App {
                     }
                     Err(e) => {
                         pwarn!("settings.json not reloaded: {e}");
-                        self.st.notify(Icon::Sliders, palette::ORANGE, "Settings not reloaded", "settings.json has an error; see poni.log", 5.0, None);
+                        let locale = self.st.locale();
+                        self.st.notify(
+                            Icon::Sliders,
+                            palette::ORANGE,
+                            tr(locale, "Settings not reloaded", "设置未重新加载"),
+                            tr(locale, "settings.json has an error; see poni.log", "settings.json 存在错误，请查看 poni.log"),
+                            5.0,
+                            None,
+                        );
                     }
                 }
             }
@@ -1244,14 +1270,23 @@ impl App {
         match result {
             Err(e) => {
                 pwarn!("start at login: {e}");
-                self.st.notify(Icon::Sliders, palette::ORANGE, "Couldn't start at login", e, 6.0, None);
+                let locale = self.st.locale();
+                self.st.notify(Icon::Sliders, palette::ORANGE, tr(locale, "Couldn't start at login", "无法设置登录时启动"), e, 6.0, None);
             }
             Ok(()) => {
                 let now = services::login::status();
                 pinfo!("start at login: {now:?}");
                 if now == Login::NeedsApproval {
                     services::login::open_settings();
-                    self.st.notify(Icon::Sliders, palette::ORANGE, "Allow Oyenza Studio to start at login", "Turn it on in Login Items", 8.0, None);
+                    let locale = self.st.locale();
+                    self.st.notify(
+                        Icon::Sliders,
+                        palette::ORANGE,
+                        tr(locale, "Allow Oyenza Studio to start at login", "请允许 Oyenza Studio 登录时启动"),
+                        tr(locale, "Turn it on in Login Items", "请在「登录项」中开启"),
+                        8.0,
+                        None,
+                    );
                 }
             }
         }
@@ -1260,14 +1295,29 @@ impl App {
     /// Save the Apple Music token copied from the browser, and take it off
     /// the clipboard.
     fn use_apple_music_token(&mut self) {
+        let locale = self.st.locale();
         let text = services::clipboard::read_text().unwrap_or_default();
         let Some(token) = poni_core::applemusic::clean_user_token(&text) else {
-            self.st.notify(Icon::Lyrics, palette::ORANGE, "No Apple Music token copied", "Copy media-user-token first", 6.0, None);
+            self.st.notify(
+                Icon::Lyrics,
+                palette::ORANGE,
+                tr(locale, "No Apple Music token copied", "未检测到 Apple Music 令牌"),
+                tr(locale, "Copy media-user-token first", "请先复制 media-user-token"),
+                6.0,
+                None,
+            );
             return;
         };
         if let Err(e) = services::secret::save(&paths::apple_music_token_path(), &token) {
             pwarn!("apple music: cannot save the token ({e})");
-            self.st.notify(Icon::Lyrics, palette::ORANGE, "Couldn't save the token", "Details in poni.log", 5.0, None);
+            self.st.notify(
+                Icon::Lyrics,
+                palette::ORANGE,
+                tr(locale, "Couldn't save the token", "无法保存令牌"),
+                tr(locale, "Details in poni.log", "详情请查看 poni.log"),
+                5.0,
+                None,
+            );
             return;
         }
         pinfo!("apple music: token saved");
@@ -1276,13 +1326,28 @@ impl App {
             l.apple_token_changed();
         }
         self.refetch_lyrics();
-        self.st.notify(Icon::Lyrics, palette::BLUE, "Checking the Apple Music token", "One moment", 4.0, None);
+        self.st.notify(
+            Icon::Lyrics,
+            palette::BLUE,
+            tr(locale, "Checking the Apple Music token", "正在验证 Apple Music 令牌"),
+            tr(locale, "One moment", "请稍候"),
+            4.0,
+            None,
+        );
     }
 
     fn forget_apple_music_token(&mut self) {
+        let locale = self.st.locale();
         if let Err(e) = services::secret::delete(&paths::apple_music_token_path()) {
             pwarn!("apple music: cannot remove the token ({e})");
-            self.st.notify(Icon::Lyrics, palette::ORANGE, "Couldn't remove the token", "Details in poni.log", 5.0, None);
+            self.st.notify(
+                Icon::Lyrics,
+                palette::ORANGE,
+                tr(locale, "Couldn't remove the token", "无法移除令牌"),
+                tr(locale, "Details in poni.log", "详情请查看 poni.log"),
+                5.0,
+                None,
+            );
             return;
         }
         pinfo!("apple music: token removed");
@@ -1290,15 +1355,39 @@ impl App {
             l.apple_token_changed();
         }
         self.refetch_lyrics();
-        self.st.notify(Icon::Lyrics, palette::BLUE, "Apple Music lyrics off", "Lyrics from LRCLIB only", 4.0, None);
+        self.st.notify(
+            Icon::Lyrics,
+            palette::BLUE,
+            tr(locale, "Apple Music lyrics off", "已关闭 Apple Music 歌词"),
+            tr(locale, "Lyrics from LRCLIB only", "仅使用 LRCLIB 歌词"),
+            4.0,
+            None,
+        );
     }
 
     fn on_apple_music(&mut self, status: AppleMusicStatus) {
+        let locale = self.st.locale();
         let (color, title, subtitle) = match status {
-            AppleMusicStatus::Accepted => (palette::GREEN, "Apple Music lyrics on", "LRCLIB fills in the rest"),
-            AppleMusicStatus::Rejected => (palette::ORANGE, "Apple Music token not accepted", "Copy a fresh one from music.apple.com"),
-            AppleMusicStatus::Unreachable => (palette::ORANGE, "Can't reach Apple Music", "Token saved; trying again later"),
-            AppleMusicStatus::NoAccess => (palette::ORANGE, "No lyrics from Apple Music", "They need an Apple Music subscription"),
+            AppleMusicStatus::Accepted => (
+                palette::GREEN,
+                tr(locale, "Apple Music lyrics on", "Apple Music 歌词已开启"),
+                tr(locale, "LRCLIB fills in the rest", "其余歌曲由 LRCLIB 补全"),
+            ),
+            AppleMusicStatus::Rejected => (
+                palette::ORANGE,
+                tr(locale, "Apple Music token not accepted", "Apple Music 令牌无效"),
+                tr(locale, "Copy a fresh one from music.apple.com", "请从 music.apple.com 重新复制"),
+            ),
+            AppleMusicStatus::Unreachable => (
+                palette::ORANGE,
+                tr(locale, "Can't reach Apple Music", "无法连接 Apple Music"),
+                tr(locale, "Token saved; trying again later", "令牌已保存，稍后将自动重试"),
+            ),
+            AppleMusicStatus::NoAccess => (
+                palette::ORANGE,
+                tr(locale, "No lyrics from Apple Music", "无法获取 Apple Music 歌词"),
+                tr(locale, "They need an Apple Music subscription", "需要有效的 Apple Music 订阅"),
+            ),
         };
         self.st.notify(Icon::Lyrics, color, title, subtitle, 6.0, None);
     }
@@ -1742,7 +1831,7 @@ impl App {
             PrayerSound::Adzan | PrayerSound::Tone => services::play(true),
             PrayerSound::Silent => {}
         }
-        let title = pages::prayer::moment_title(m.prayer);
+        let title = pages::prayer::moment_title_for(m.prayer, self.st.locale());
         let subtitle = format!("{} \u{b7} {place}", site.hhmm(m.at));
         let secs = if adzan { 200.0 } else { 60.0 };
         self.st.notify(Icon::Moon, self.st.accent, title, subtitle, secs, Some(NoticeAction::OpenPage(PageKind::Prayer)));
@@ -2392,10 +2481,18 @@ impl App {
         }
         // The person clicked elsewhere: the text field let go of the keyboard.
         self.pending.push(Deferred::ReleaseKeyboard);
-        if self.text_focus {
-            self.text_focus = false;
-            self.input.clear_focus();
-            window::sync_ime(false, None);
+        if window::apply_focus_resign(&mut self.text_focus, &mut self.input, false) {
+            self.maybe_schedule_collapse();
+            self.request_frame();
+        }
+    }
+
+    fn on_resign_key_force(&mut self) {
+        if !self.text_focus && self.input.preedit.is_empty() && !window::is_ime_composing() {
+            return;
+        }
+        self.pending.push(Deferred::ReleaseKeyboard);
+        if window::apply_focus_resign(&mut self.text_focus, &mut self.input, true) {
             self.maybe_schedule_collapse();
             self.request_frame();
         }
@@ -2652,9 +2749,10 @@ impl App {
                 Command::RecordStop => services::recorder::stop(),
                 Command::ScriptPaste => {
                     let text = services::clipboard::read_text().map(|t| poni_core::script::clean(&t)).filter(|t| !t.is_empty());
+                    let locale = self.st.locale();
                     match text {
                         Some(text) => pages::script::set_text(&mut self.st, text),
-                        None => pages::script::note(&mut self.st, "Copy your script first"),
+                        None => pages::script::note(&mut self.st, tr(locale, "Copy your script first", "请先复制提词内容")),
                     }
                 }
                 Command::SaveSettings => {
@@ -2750,12 +2848,17 @@ impl App {
                     svc.answer(id, accept);
                 }
                 let until = self.st.now + pages::shelf::PHONE_OUTCOME_S;
+                let locale = self.st.locale();
                 if let Some(pd) = self.st.phone.as_mut() {
                     if let Some(a) = pd.ask.take_if(|a| a.id == id) {
                         if accept {
                             pd.transfer = Some(PhoneTransfer { id, from: a.from, file: 0, files: a.files.len(), done: 0, total: a.total });
                         } else {
-                            pd.outcome = Some((format!("Declined {} from {}", files_label(a.files.len()), a.from), false, until));
+                            let msg = match locale {
+                                Locale::En => format!("Declined {} from {}", files_label_for(a.files.len(), locale), a.from),
+                                Locale::ZhCn => format!("已拒绝来自 {} 的 {}", a.from, files_label_for(a.files.len(), locale)),
+                            };
+                            pd.outcome = Some((msg, false, until));
                         }
                     }
                 }
@@ -2820,6 +2923,7 @@ impl App {
     fn on_phone(&mut self, e: PhoneEvent) {
         let now = self.st.now;
         let until = now + pages::shelf::PHONE_OUTCOME_S;
+        let locale = self.st.locale();
         let Some(pd) = self.st.phone.as_mut() else { return };
         match e {
             PhoneEvent::Visit { from } => {
@@ -2838,7 +2942,11 @@ impl App {
             }
             PhoneEvent::AskEnded { id } => {
                 if let Some(a) = pd.ask.take_if(|a| a.id == id) {
-                    pd.outcome = Some((format!("{} stopped waiting", a.from), false, until));
+                    let msg = match locale {
+                        Locale::En => format!("{} stopped waiting", a.from),
+                        Locale::ZhCn => format!("{} 已取消发送", a.from),
+                    };
+                    pd.outcome = Some((msg, false, until));
                 }
                 self.maybe_schedule_collapse();
             }
@@ -2850,14 +2958,17 @@ impl App {
                     t.total = total;
                 }
                 _ => {
-                    let from = pd.visitor.clone().unwrap_or_else(|| "Phone".into());
+                    let from = pd.visitor.clone().unwrap_or_else(|| tr(locale, "Phone", "手机").into());
                     pd.transfer = Some(PhoneTransfer { id, from, file, files, done, total });
                 }
             },
             PhoneEvent::Received { from, paths, .. } => {
                 pd.transfer = None;
                 let n = paths.len();
-                let title = format!("{} from {from} {} on the Shelf", files_label(n), if n == 1 { "is" } else { "are" });
+                let title = match locale {
+                    Locale::En => format!("{} from {from} {} on the Shelf", files_label_for(n, locale), if n == 1 { "is" } else { "are" }),
+                    Locale::ZhCn => format!("来自 {from} 的 {} 已放入暂存架", files_label_for(n, locale)),
+                };
                 pd.outcome = Some((title.clone(), true, until));
                 let added: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
                 self.st.store.shelf.add_paths(&added, self.st.unix);
@@ -2867,14 +2978,25 @@ impl App {
                 self.st.save();
                 pinfo!("phone drop: {} from {from}", files_label(n));
                 if !self.expanded {
-                    self.st.notify(Icon::Phone, palette::GREEN, title, "Open the Shelf to see them", 6.0, Some(NoticeAction::OpenPage(PageKind::Shelf)));
+                    self.st.notify(
+                        Icon::Phone,
+                        palette::GREEN,
+                        title,
+                        tr(locale, "Open the Shelf to see them", "打开暂存架查看"),
+                        6.0,
+                        Some(NoticeAction::OpenPage(PageKind::Shelf)),
+                    );
                 }
                 self.st.chime();
                 self.maybe_schedule_collapse();
             }
             PhoneEvent::Failed { from, reason, detail, .. } => {
                 pd.transfer = None;
-                pd.outcome = Some((format!("Nothing kept from {from}. {reason}."), false, until));
+                let msg = match locale {
+                    Locale::En => format!("Nothing kept from {from}. {reason}."),
+                    Locale::ZhCn => format!("未保存来自 {from} 的文件：{reason}"),
+                };
+                pd.outcome = Some((msg, false, until));
                 pwarn!("phone drop: transfer from {from} failed: {reason} {detail}");
                 self.maybe_schedule_collapse();
             }
@@ -3080,7 +3202,7 @@ impl App {
         self.gfx.set_look(look);
         let mut hits = std::mem::take(&mut self.hits);
         hits.clear();
-        let mut body_s = 0.0;
+        let body_s;
         let (repaint, anim, focus, live) = {
             let mut canvas = self.gfx.canvas(ctx);
             let body_started = started.map(|_| std::time::Instant::now());
@@ -4335,63 +4457,6 @@ impl App {
     }
 }
 
-/// The smoke test: one POST with a JSON body and a key through the Mac's
-/// HTTP client (what signing in to Oyenza and saving a spend send), to a
-/// listener of its own on this Mac. Whether it arrived whole and its answer
-/// came back, and what happened.
-fn smoke_post() -> (bool, String) {
-    use std::io::{Read, Write};
-    use std::time::{Duration, Instant};
-    let listener = match std::net::TcpListener::bind("127.0.0.1:0") {
-        Ok(l) => l,
-        Err(e) => return (false, format!("no listener ({e})")),
-    };
-    let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
-    let _ = listener.set_nonblocking(true);
-    let server = std::thread::spawn(move || -> String {
-        let deadline = Instant::now() + Duration::from_secs(6);
-        let mut conn = None;
-        while conn.is_none() && Instant::now() < deadline {
-            match listener.accept() {
-                Ok((c, _)) => conn = Some(c),
-                Err(_) => std::thread::sleep(Duration::from_millis(20)),
-            }
-        }
-        let Some(mut c) = conn else { return String::new() };
-        let _ = c.set_nonblocking(false);
-        let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut buf = Vec::new();
-        let mut chunk = [0u8; 4096];
-        // The headers, then as much body as Content-Length says.
-        loop {
-            match c.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => buf.extend_from_slice(&chunk[..n]),
-            }
-            let text = String::from_utf8_lossy(&buf).into_owned();
-            if let Some(end) = text.find("\r\n\r\n") {
-                let len = text.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
-                if buf.len() >= end + 4 + len {
-                    break;
-                }
-            }
-        }
-        let body = "{\"ok\":true}";
-        let _ = c.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
-        String::from_utf8_lossy(&buf).into_owned()
-    });
-    let json = "{\"app\":\"poni\",\"name\":\"Smoke Mac\"}";
-    let answer = services::http::Client::new("OyenzaStudio smoke").and_then(|c| {
-        c.send(services::http::Method::Post, &format!("http://127.0.0.1:{port}/connect/start"), &[("Authorization", "Bearer oyzd_smoke")], Some(json), Duration::from_secs(5))
-    });
-    let seen = server.join().unwrap_or_default();
-    let arrived = seen.starts_with("POST /connect/start ") && seen.contains("Bearer oyzd_smoke") && seen.to_ascii_lowercase().contains("content-type: application/json") && seen.ends_with(json);
-    match answer {
-        Ok(r) => (arrived && r.status == 200 && r.body.contains("\"ok\":true"), format!("request arrived whole: {arrived}; answer {} {}", r.status, r.body)),
-        Err(e) => (false, format!("request arrived whole: {arrived}; no answer ({e})")),
-    }
-}
-
 /// The song's lyrics failed on LRCLIB's side (busy, slow or down): the
 /// service asks again on its own.
 fn lrclib_failed(status: &LyricsStatus) -> bool {
@@ -4544,7 +4609,14 @@ fn smoke_shelf_files() -> Vec<String> {
 }
 
 fn files_label(n: usize) -> String {
-    format!("{n} {}", if n == 1 { "file" } else { "files" })
+    files_label_for(n, Locale::En)
+}
+
+fn files_label_for(n: usize, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{n} {}", if n == 1 { "file" } else { "files" }),
+        Locale::ZhCn => format!("{n} 个文件"),
+    }
 }
 
 /// Name of a morph for the motion log.

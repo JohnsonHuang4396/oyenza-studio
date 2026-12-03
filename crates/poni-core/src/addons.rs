@@ -163,9 +163,9 @@ pub const JAPANESE_READINGS: Addon = Addon {
     title: "Japanese readings",
     title_zh: "日语注音",
     blurb: "Romaji under kanji in Japanese lyrics, where Windows can't read them.",
-    blurb_zh: "在日语歌词的汉字下方显示罗马音注音。",
+    blurb_zh: "在日语歌词的汉字下方显示日语注音。",
     mac_blurb: Some("Romaji under kanji in Japanese lyrics."),
-    mac_blurb_zh: None,
+    mac_blurb_zh: Some("在日语歌词的汉字下方显示日语注音。"),
     tag: "addon-ja-1",
     files: &[
         AddonFile { name: JA_READINGS_FILE, size: 3_790_036, sha256: "4950e5e42a2a48ad50396304c6bfbb8f9a97b33947e147007943361d65d856c8", url: None },
@@ -183,7 +183,7 @@ pub const SCRIPT_READER: Addon = Addon {
     blurb: "A teleprompter under your webcam, left out of screen shares.",
     blurb_zh: "位于摄像头下方的灵动岛滚动提词器。",
     mac_blurb: Some("A teleprompter under your webcam."),
-    mac_blurb_zh: None,
+    mac_blurb_zh: Some("位于摄像头下方的灵动岛滚动提词器。"),
     tag: "",
     files: &[],
 };
@@ -628,6 +628,7 @@ mod tests {
             ("caffeine", "Caffeine", "咖啡因"),
             ("recorder", "Screen recorder", "录屏"),
         ];
+        let forbidden = ["罗马音", "番茄钟", "插件", "偏好设置", "剪贴板", "样式"];
         assert_eq!(ALL.len(), expected.len());
         for (addon, (id, en, zh)) in ALL.iter().zip(expected) {
             assert_eq!(addon.id, id);
@@ -637,7 +638,26 @@ mod tests {
             let zh_blurb = addon.blurb_for(Locale::ZhCn, true);
             assert!(!en_blurb.is_empty() && !zh_blurb.is_empty());
             assert_ne!(en_blurb, zh_blurb);
+            assert!(zh_blurb.chars().any(|c| !c.is_ascii()), "{id} zh blurb must be Chinese: {zh_blurb}");
+            for term in forbidden {
+                assert!(!zh.contains(term), "{id} zh title contains forbidden term {term}: {zh}");
+                assert!(!zh_blurb.contains(term), "{id} zh blurb contains forbidden term {term}: {zh_blurb}");
+            }
         }
+        // When mac_blurb_zh is None, ZhCn on Mac must fall back to blurb_zh rather than English mac_blurb.
+        const FALLBACK: Addon = Addon {
+            id: "fb",
+            title: "Fallback",
+            title_zh: "回退",
+            blurb: "English default.",
+            blurb_zh: "中文默认说明。",
+            mac_blurb: Some("English Mac."),
+            mac_blurb_zh: None,
+            tag: "",
+            files: &[],
+        };
+        assert_eq!(FALLBACK.blurb_for(Locale::ZhCn, true), "中文默认说明。");
+        assert_eq!(FALLBACK.blurb_for(Locale::En, true), "English Mac.");
         assert_eq!(Status::Ready.line_for(&SCRIPT_READER, true, Locale::ZhCn), "已开启");
         assert!(Status::Downloading { done: 500_000, total: PRAYER_TIMES.size() }.line_for(&PRAYER_TIMES, true, Locale::ZhCn).contains("下载中"));
         assert!(ja_offer_for(Status::Off, Locale::ZhCn).is_some_and(|(s, click)| s.contains("日语注音") && click));

@@ -162,7 +162,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     // width both do in every theme, and an island narrower than about 560
     // gives each a row, where every name has its room.
     let theme_label = tr(locale, "THEME", "主题");
-    let idle_label = tr(locale, "IDLE LOOK", "静息样式");
+    let idle_label = tr(locale, "IDLE LOOK", "待机外观");
     let theme_pad = pad_to_fit(ui, &theme_names, col_w);
     let side_by_side = theme_pad >= SEG_PAD_MIN && pad_to_fit(ui, &look_names, col_w) >= SEG_PAD_MIN;
     let (theme_pick, look_pick) = if side_by_side {
@@ -268,7 +268,7 @@ fn draw_advanced(ui: &mut Ui, st: &mut AppState, r: Rect, card: Option<(Rect, f3
 fn draw_tabs(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let locale = st.locale();
     let body = TextStyle::body();
-    let tabs_label = tr(locale, "Tabs", "页签");
+    let tabs_label = tr(locale, "Tabs", "标签页");
     let label_w = ui.c.measure(tabs_label, &body, 200.0).0.ceil();
     ui.c.text(tabs_label, Rect::new(r.x, r.y, label_w + 1.0, r.h), &body);
     let chip_st = TextStyle::footnote().weight(Weight::Semibold);

@@ -24,7 +24,7 @@
 use crate::icons::Icon;
 use crate::pages::PageKind;
 use crate::state::{AppState, Notice, NoticeAction};
-use poni_core::caffeine::{day_start, hhmm, local_minute, reminder_at, reminder_text, LocalMinute, Log, Prefs, REMIND_BEFORE};
+use poni_core::caffeine::{day_start, hhmm, local_minute, reminder_at, reminder_text_for, LocalMinute, Log, Prefs, REMIND_BEFORE};
 use poni_core::geom::palette;
 
 /// How long the notice stays (seconds): it comes once a day, so it stays
@@ -109,7 +109,7 @@ impl Reminder {
 /// orange, the words of `caffeine::reminder_text`, and a click opens the
 /// Caffeine tab. None when the usual drink has no last call.
 pub fn notice(st: &AppState) -> Option<Notice> {
-    let (title, subtitle) = reminder_text(&st.store.caffeine, &st.settings.caffeine, local_minute(&st.local))?;
+    let (title, subtitle) = reminder_text_for(&st.store.caffeine, &st.settings.caffeine, local_minute(&st.local), st.locale())?;
     Some(Notice {
         icon: Icon::Coffee,
         color: palette::ORANGE,
@@ -205,7 +205,7 @@ mod tests {
         set_clock(&mut st, due, 0);
         assert!(r.tick(&mut st, true));
         let n = st.notice.clone().expect("the notice");
-        let (title, line) = reminder_text(&st.store.caffeine, &st.settings.caffeine, due).unwrap();
+        let (title, line) = reminder_text_for(&st.store.caffeine, &st.settings.caffeine, due, st.locale()).unwrap();
         assert_eq!((n.icon, n.color, &n.title, &n.subtitle), (Icon::Coffee, palette::ORANGE, &title, &line));
         assert_eq!(n.title, format!("Last call for coffee: {}", hhmm(due + REMIND_BEFORE)));
         assert_eq!((n.action, n.inline, n.until), (Some(NoticeAction::OpenPage(PageKind::Caffeine)), None, st.now + NOTICE_S));

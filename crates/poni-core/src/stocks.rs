@@ -22,6 +22,7 @@
 //! of it is tested on any OS.
 
 use crate::datetime::{civil_from_days, days_from_civil, weekday_from_days};
+use crate::i18n::Locale;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -407,25 +408,48 @@ impl Board {
     /// The line under the chart: where the exchange stands and how late the
     /// prices are. `now`: Unix seconds.
     pub fn status(&self, now: i64) -> String {
+        self.status_for(now, Locale::En)
+    }
+
+    /// Localized variant of [`Board::status`].
+    pub fn status_for(&self, now: i64, locale: Locale) -> String {
+        const WEEKDAYS_ZH: [&str; 7] = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
         let delay = (self.delay_s / 60).max(1);
         let today = wib_day(now);
         // Prices from an earlier day (overnight, a weekend) say which.
         let earlier = day_num(&self.day).filter(|d| *d != today).map(|d| {
             if today - d < 7 {
-                WEEKDAYS[weekday_from_days(d) as usize].to_string()
+                match locale {
+                    Locale::En => WEEKDAYS[weekday_from_days(d) as usize].to_string(),
+                    Locale::ZhCn => WEEKDAYS_ZH[weekday_from_days(d) as usize].to_string(),
+                }
             } else {
                 let (_, m, dd) = civil_from_days(d);
-                format!("{dd} {}", MONTHS[(m - 1) as usize])
+                match locale {
+                    Locale::En => format!("{dd} {}", MONTHS[(m - 1) as usize]),
+                    Locale::ZhCn => format!("{m}月{dd}日"),
+                }
             }
         });
-        match (self.phase, earlier) {
-            _ if self.stale => format!("Paused at {}", wib_clock(self.t)),
-            (Phase::Open | Phase::Closing, _) => format!("Open \u{b7} {delay} min behind IDX"),
-            (Phase::Break, _) => "Lunch break".to_string(),
-            (Phase::Pre, None) => "Opens soon".to_string(),
-            (Phase::Pre, Some(d)) => format!("Opens at 09:00 \u{b7} prices from {d}"),
-            (Phase::Closed, None) => "Closed".to_string(),
-            (Phase::Closed, Some(d)) => format!("Closed \u{b7} prices from {d}"),
+        match locale {
+            Locale::En => match (self.phase, earlier) {
+                _ if self.stale => format!("Paused at {}", wib_clock(self.t)),
+                (Phase::Open | Phase::Closing, _) => format!("Open \u{b7} {delay} min behind IDX"),
+                (Phase::Break, _) => "Lunch break".to_string(),
+                (Phase::Pre, None) => "Opens soon".to_string(),
+                (Phase::Pre, Some(d)) => format!("Opens at 09:00 \u{b7} prices from {d}"),
+                (Phase::Closed, None) => "Closed".to_string(),
+                (Phase::Closed, Some(d)) => format!("Closed \u{b7} prices from {d}"),
+            },
+            Locale::ZhCn => match (self.phase, earlier) {
+                _ if self.stale => format!("已于 {} 暂停更新", wib_clock(self.t)),
+                (Phase::Open | Phase::Closing, _) => format!("交易中 \u{b7} 较 IDX 延迟 {delay} 分钟"),
+                (Phase::Break, _) => "午间休市".to_string(),
+                (Phase::Pre, None) => "即将开盘".to_string(),
+                (Phase::Pre, Some(d)) => format!("09:00 开盘 \u{b7} 行情来自 {d}"),
+                (Phase::Closed, None) => "已休市".to_string(),
+                (Phase::Closed, Some(d)) => format!("已休市 \u{b7} 行情来自 {d}"),
+            },
         }
     }
 }
@@ -1042,5 +1066,21 @@ mod tests {
         }
         assert_eq!(b.phase, Phase::Open);
         assert_eq!(sample("2026-10-26", 17 * 60).phase, Phase::Closed);
+    }
+
+    #[test]
+    fn board_status_switches_between_en_and_zh_cn() {
+        let mut b = sample("2026-10-26", 13 * 60 + 40);
+        let same_day = days_from_civil(2026, 10, 26) * 86_400 + 6 * 3600;
+        assert_eq!(b.status_for(same_day, Locale::En), "Open · 10 min behind IDX");
+        assert_eq!(b.status_for(same_day, Locale::ZhCn), "交易中 · 较 IDX 延迟 10 分钟");
+        b.phase = Phase::Break;
+        assert_eq!(b.status_for(same_day, Locale::ZhCn), "午间休市");
+        b.phase = Phase::Closed;
+        let next_day = same_day + 86_400;
+        assert_eq!(b.status_for(next_day, Locale::En), "Closed · prices from Mon");
+        assert_eq!(b.status_for(next_day, Locale::ZhCn), "已休市 · 行情来自 周一");
+        b.stale = true;
+        assert!(b.status_for(same_day, Locale::ZhCn).contains("暂停更新"));
     }
 }

@@ -346,7 +346,11 @@ pub fn draw_ears(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect, n: Notch)
             let col = st.accent;
             ui.c.icon(Icon::Moon, Rect::from_center(Point::new(left.center().x + 6.0, body.center().y), 16.0, 16.0), col);
             let ts = TextStyle::body().weight(Weight::Semibold).tabular().color(col).center();
-            ui.c.text(&format!("{mins} min"), Rect::new(right.x, body.y, right.w - 6.0, body.h), &ts);
+            let text = match st.locale() {
+                poni_core::i18n::Locale::En => format!("{mins} min"),
+                poni_core::i18n::Locale::ZhCn => format!("{mins} 分钟"),
+            };
+            ui.c.text(&text, Rect::new(right.x, body.y, right.w - 6.0, body.h), &ts);
             true
         }
         // A screen recording: its dot left of the camera, its time right.

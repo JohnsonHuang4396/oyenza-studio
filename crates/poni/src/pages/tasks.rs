@@ -164,7 +164,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
             ui,
             hint_area,
             Icon::ListChecks,
-            tr(locale, "Nothing on your list", "暂无待办事项"),
+            tr(locale, "Nothing on your list", "暂无待办"),
             tr(locale, "Done tasks clear at the end of the day", "已完成的待办将在当日结束时清理"),
         );
         st.ui.task_scroll = 0.0;

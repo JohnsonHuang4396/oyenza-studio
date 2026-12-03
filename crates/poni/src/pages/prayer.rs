@@ -651,12 +651,7 @@ fn settle(st: &mut AppState, nearest: Option<(Place, f64)>) {
     };
 }
 
-/// The prayers' names as the island says them (`It's time for Ashar`).
-pub fn moment_title(p: Prayer) -> String {
-    moment_title_for(p, Locale::En)
-}
-
-/// Localized variant of [`moment_title`].
+/// The prayers' names as the island says them (`It's time for Ashar` / `Ashar 礼拜时间到了`).
 pub fn moment_title_for(p: Prayer, locale: Locale) -> String {
     match locale {
         Locale::En => format!("It's time for {}", p.name()),

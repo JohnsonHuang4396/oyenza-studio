@@ -1131,7 +1131,7 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
             let (site, ashar) = seed_prayer(&mut st, false)?;
             st.prayer.adzan = true;
             let place = st.prayer.place.as_ref().map_or(String::new(), |p| p.label.clone());
-            let title = crate::pages::prayer::moment_title(Prayer::Ashar);
+            let title = crate::pages::prayer::moment_title_for(Prayer::Ashar, st.locale());
             st.notify(Icon::Moon, st.accent, title, format!("{} \u{b7} {place}", site.hhmm(ashar)), 30.0, Some(NoticeAction::OpenPage(PageKind::Prayer)));
             st.set_notice_inline(InlineAction::StopAdzan);
             Mode::Notice

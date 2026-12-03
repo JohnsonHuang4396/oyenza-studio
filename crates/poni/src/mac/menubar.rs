@@ -96,7 +96,7 @@ pub fn menu_items(s: &Settings, pinned: bool, login: Login, recorder: bool, loca
         MenuItem::Sub { label: tr(locale, "Idle look", "待机外观").into(), items: crate::pill::status::looks(s.theme).iter().map(|l| style(*l)).collect() },
         item(tr(locale, "Synced lyrics", "同步歌词"), MenuCmd::ToggleLyrics, s.lyrics),
         item(
-            tr(locale, "Lyrics pronunciation (romaji, pinyin, Korean)", "歌词注音（罗马音、拼音、韩语）"),
+            tr(locale, "Lyrics pronunciation (romaji, pinyin, Korean)", "歌词注音（日语注音、拼音、韩语）"),
             MenuCmd::TogglePronunciation,
             s.lyrics_pronunciation,
         ),
@@ -347,5 +347,7 @@ mod tests {
         assert_eq!(find_label(&zh, MenuCmd::SetTheme(Theme::Glass)), Some("玻璃"));
         assert_eq!(find_label(&zh, MenuCmd::SetTheme(Theme::Pill)), Some("胶囊"));
         assert_eq!(find_label(&zh, MenuCmd::SetTheme(Theme::Diorama)), Some("像素微景"));
+        let pron_zh = find_label(&zh, MenuCmd::TogglePronunciation).unwrap();
+        assert!(pron_zh.contains("日语注音") && !pron_zh.contains("罗马音"));
     }
 }

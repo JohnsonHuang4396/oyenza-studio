@@ -49,13 +49,12 @@ pub enum PairCmd {
 /// Requests for Notifications (`services::notifications`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotifyCmd {
-    /// Ask Windows to let the island read notifications (its question).
+    /// Ask the OS to let the island read notifications.
     Ask,
-    /// Look again at what Windows allows: the page opened, and the person
-    /// may have changed it in Windows' settings meanwhile.
+    /// Re-check notification access after the user may have changed system settings.
     Check,
-    /// Open Windows' settings for which apps may read notifications.
-    OpenWindowsSettings,
+    /// Open system settings for notification access.
+    OpenSystemSettings,
 }
 
 #[derive(Clone, Debug, PartialEq)]
