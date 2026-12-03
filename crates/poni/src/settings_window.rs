@@ -30,7 +30,7 @@ use crate::ui::{wid, wid_n, CursorKind, Hit, Input, MouseButton, PillStyle, Ui, 
 use crate::version::VERSION;
 use poni_core::caffeine;
 use poni_core::geom::{palette, Color, Point, Rect};
-use poni_core::i18n::{tr, LanguagePreference};
+use poni_core::i18n::{tr, LanguagePreference, Locale};
 use poni_core::settings::{IdleStyle, MonitorChoice, PrayerFollow, PrayerSound, Theme};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -175,19 +175,19 @@ impl Section {
         Section::About,
     ];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self, locale: Locale) -> &'static str {
         match self {
-            Section::General => "General",
-            Section::Appearance => "Appearance",
-            Section::Island => "Island",
-            Section::Music => "Music and lyrics",
-            Section::Popups => "Pop-ups",
-            Section::Tabs => "Tabs",
-            Section::Addons => "Add-ons",
-            Section::Focus => "Focus",
-            Section::Prayer => "Prayer times",
-            Section::Caffeine => "Caffeine",
-            Section::About => "About",
+            Section::General => tr(locale, "General", "通用"),
+            Section::Appearance => tr(locale, "Appearance", "外观"),
+            Section::Island => tr(locale, "Island", "灵动岛"),
+            Section::Music => tr(locale, "Music and lyrics", "音乐与歌词"),
+            Section::Popups => tr(locale, "Pop-ups", "弹窗"),
+            Section::Tabs => tr(locale, "Tabs", "标签页"),
+            Section::Addons => tr(locale, "Add-ons", "扩展"),
+            Section::Focus => tr(locale, "Focus", "专注"),
+            Section::Prayer => tr(locale, "Prayer times", "礼拜时间"),
+            Section::Caffeine => tr(locale, "Caffeine", "咖啡因"),
+            Section::About => tr(locale, "About", "关于"),
         }
     }
 
@@ -360,23 +360,37 @@ pub enum Act {
 }
 
 /// How long the pointer rests on the island before it opens (ms).
-const HOVER: [(u32, &str); 3] = [(120, "Quick"), (220, "Normal"), (450, "Slow")];
+const HOVER: [(u32, &str, &str); 3] = [(120, "Quick", "快速"), (220, "Normal", "标准"), (450, "Slow", "较慢")];
 /// How long it stays open after the pointer leaves (ms).
-const CLOSE: [(u32, &str); 3] = [(0, "At once"), (400, "Short"), (1000, "Long")];
-const DISPLAYS: [(MonitorChoice, &str); 2] = [(MonitorChoice::Primary, "Main display"), (MonitorChoice::Cursor, "Under the pointer")];
-const FULLSCREEN: [(bool, &str); 2] = [(true, "Hide"), (false, "Stay on top")];
-const SOUNDS: [(PrayerSound, &str); 3] = [(PrayerSound::Adzan, "Adzan"), (PrayerSound::Tone, "Tone"), (PrayerSound::Silent, "Silent")];
+const CLOSE: [(u32, &str, &str); 3] = [(0, "At once", "立即"), (400, "Short", "短暂"), (1000, "Long", "较长")];
+const DISPLAYS: [(MonitorChoice, &str, &str); 2] = [(MonitorChoice::Primary, "Main display", "主显示器"), (MonitorChoice::Cursor, "Under the pointer", "指针所在屏幕")];
+const FULLSCREEN: [(bool, &str, &str); 2] = [(true, "Hide", "隐藏"), (false, "Stay on top", "保持置顶")];
+const SOUNDS: [(PrayerSound, &str, &str); 3] = [(PrayerSound::Adzan, "Adzan", "宣礼声"), (PrayerSound::Tone, "Tone", "提示音"), (PrayerSound::Silent, "Silent", "静音")];
 /// Whose times and Hijri dates (the Prayer page's place picker has the same).
-const FOLLOWS: [(PrayerFollow, &str); 2] = [(PrayerFollow::Kemenag, "Kemenag"), (PrayerFollow::Muhammadiyah, "Muhammadiyah (KHGT)")];
-const THEMES: [(Theme, &str, &str); 5] = [
-    (Theme::Classic, "Classic", "A black island at the top edge"),
-    (Theme::Oyen, "Oyen", "Oyen lives in the island"),
-    (Theme::Glass, "Glass", "Frosted glass over your screen"),
-    (Theme::Pill, "Pill", "Floats just below the top edge"),
-    (Theme::Diorama, "Diorama", "A little place that keeps your day"),
+const FOLLOWS: [(PrayerFollow, &str, &str); 2] = [(PrayerFollow::Kemenag, "Kemenag", "Kemenag"), (PrayerFollow::Muhammadiyah, "Muhammadiyah (KHGT)", "Muhammadiyah (KHGT)")];
+const THEMES: [(Theme, &str, &str, &str, &str); 5] = [
+    (Theme::Classic, "Classic", "经典", "A black island at the top edge", "贴合屏幕顶部的黑色灵动岛"),
+    (Theme::Oyen, "Oyen", "Oyen", "Oyen lives in the island", "Oyen 住在灵动岛里"),
+    (Theme::Glass, "Glass", "玻璃", "Frosted glass over your screen", "悬浮在屏幕上的磨砂玻璃"),
+    (Theme::Pill, "Pill", "胶囊", "Floats just below the top edge", "悬浮于屏幕顶部边缘下方"),
+    (Theme::Diorama, "Diorama", "像素微景", "A little place that keeps your day", "陪伴你一整天的微缩场景"),
 ];
-/// Start at login on macOS.
-const AUTOSTART: (&str, &str) = ("Start at login", "Opens Oyenza Studio when you log in");
+
+pub fn themes(locale: Locale) -> [(Theme, &'static str, &'static str); 5] {
+    THEMES.map(|(theme, en_name, zh_name, en_desc, zh_desc)| (theme, tr(locale, en_name, zh_name), tr(locale, en_desc, zh_desc)))
+}
+
+pub fn sidebar_title(locale: Locale) -> &'static str {
+    tr(locale, "Advanced settings", "高级设置")
+}
+
+pub fn version_text(locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("Version {VERSION}"),
+        Locale::ZhCn => format!("版本 {VERSION}"),
+    }
+}
+
 const WIDTH_STEP: f32 = 20.0;
 const OFFSET_STEP: i32 = 100;
 /// Caffeine's Left at bedtime and Day limit rows: the least, the most and
@@ -386,27 +400,27 @@ const DAY_LIMIT_MG: (i32, i32, i32) = (100, 1000, 50);
 /// Its Bedtime row goes by quarter hours.
 const BEDTIME_STEP: i32 = 15;
 
-fn chosen<T: PartialEq>(list: &[(T, &str)], v: T) -> Option<usize> {
-    list.iter().position(|(x, _)| *x == v)
+fn chosen<T: PartialEq>(list: &[(T, &str, &str)], v: T) -> Option<usize> {
+    list.iter().position(|(x, _, _)| *x == v)
 }
 
-fn names<T>(list: &[(T, &'static str)]) -> Vec<&'static str> {
-    list.iter().map(|(_, n)| *n).collect()
+fn names<T>(list: &[(T, &'static str, &'static str)], locale: Locale) -> Vec<&'static str> {
+    list.iter().map(|(_, en, zh)| tr(locale, en, zh)).collect()
 }
 
 /// The preset nearest to `ms` (a hand-edited file's value lands on one).
-fn nearest(list: &[(u32, &str)], ms: u32) -> Option<usize> {
-    list.iter().enumerate().min_by_key(|(_, (v, _))| v.abs_diff(ms)).map(|(i, _)| i)
+fn nearest(list: &[(u32, &str, &str)], ms: u32) -> Option<usize> {
+    list.iter().enumerate().min_by_key(|(_, (v, _, _))| v.abs_diff(ms)).map(|(i, _)| i)
 }
 
-fn idle_name(s: IdleStyle, theme: Theme) -> &'static str {
+fn idle_name(s: IdleStyle, theme: Theme, locale: Locale) -> &'static str {
     match s {
-        IdleStyle::Clock => "Clock",
+        IdleStyle::Clock => tr(locale, "Clock", "时钟"),
         IdleStyle::Eyes if theme == Theme::Oyen => "Oyen",
-        IdleStyle::Eyes => "Eyes",
-        IdleStyle::Minimal => "Minimal",
-        IdleStyle::Hidden => "Hidden",
-        IdleStyle::Status => "Status",
+        IdleStyle::Eyes => tr(locale, "Eyes", "眼睛"),
+        IdleStyle::Minimal => tr(locale, "Minimal", "极简"),
+        IdleStyle::Hidden => tr(locale, "Hidden", "隐藏"),
+        IdleStyle::Status => tr(locale, "Status", "状态"),
     }
 }
 
@@ -415,24 +429,28 @@ fn start_pages(st: &AppState) -> Vec<PageKind> {
     crate::pages::tabs(st).into_iter().filter(|p| *p != PageKind::Addons).collect()
 }
 
-fn minutes(m: u32) -> String {
-    format!("{m} min")
+fn minutes(m: u32, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{m} min"),
+        Locale::ZhCn => format!("{m} 分钟"),
+    }
 }
 
 /// A half-life as Caffeine's row shows it: "5 h", "2.5 h".
-fn half_life_text(h: f32) -> String {
+fn half_life_text(h: f32, locale: Locale) -> String {
+    let unit = tr(locale, " h", " 小时");
     if h.fract() == 0.0 {
-        format!("{h:.0} h")
+        format!("{h:.0}{unit}")
     } else {
-        format!("{h:.1} h")
+        format!("{h:.1}{unit}")
     }
 }
 
 /// The lyrics' shift as people say it.
-fn offset_text(ms: i32) -> String {
+fn offset_text(ms: i32, locale: Locale) -> String {
     match ms {
-        0 => "On time".into(),
-        _ => format!("{}{:.1} s", if ms > 0 { "−" } else { "+" }, ms.unsigned_abs() as f32 / 1000.0),
+        0 => tr(locale, "On time", "准时").into(),
+        _ => format!("{}{:.1}{}", if ms > 0 { "−" } else { "+" }, ms.unsigned_abs() as f32 / 1000.0, tr(locale, " s", " 秒")),
     }
 }
 
@@ -451,149 +469,297 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
                     Some(tr(locale, "Display language for the island, Settings and menu bar", "灵动岛、设置与菜单栏的显示语言")),
                     Ctl::Choice(lang_names, lang_sel),
                 ),
-                item(Key::Autostart, AUTOSTART.0, Some(AUTOSTART.1), Ctl::Switch(st.ui.autostart)),
-                switch(Key::Sounds, "Sounds", Some("A soft sound for timers, drops and reminders"), s.sounds),
-                switch(Key::Clock24, "24-hour clock", None, s.use_24h),
+                item(
+                    Key::Autostart,
+                    tr(locale, "Start at login", "登录时启动"),
+                    Some(tr(locale, "Opens Oyenza Studio when you log in", "登录 macOS 时自动打开 Oyenza Studio")),
+                    Ctl::Switch(st.ui.autostart),
+                ),
+                switch(
+                    Key::Sounds,
+                    tr(locale, "Sounds", "提示音"),
+                    Some(tr(locale, "A soft sound for timers, drops and reminders", "用于计时器、快传和提醒的轻柔提示音")),
+                    s.sounds,
+                ),
+                switch(Key::Clock24, tr(locale, "24-hour clock", "24 小时制"), None, s.use_24h),
             ];
             if s.system_on() {
-                rows.push(switch(Key::SystemHistory, "Keep System page history", Some("The charts keep the last minute while the page is closed"), s.system_history));
+                rows.push(switch(
+                    Key::SystemHistory,
+                    tr(locale, "Keep System page history", "保留系统页历史记录"),
+                    Some(tr(locale, "The charts keep the last minute while the page is closed", "关闭页面时图表仍保留最近一分钟的数据")),
+                    s.system_history,
+                ));
             }
             vec![Block::Version, Block::Group(None, rows)]
         }
         Section::Appearance => {
             let looks = status::looks(s.theme);
-            let look_names = looks.iter().map(|l| idle_name(*l, s.theme)).collect();
+            let look_names = looks.iter().map(|l| idle_name(*l, s.theme, locale)).collect();
             let shown = status::shown(s.theme, s.idle_style);
             vec![
                 Block::Themes,
                 Block::Group(
-                    Some("Island at rest"),
-                    vec![item(Key::IdleLook, "Idle look", Some("What the closed island shows"), Ctl::Choice(look_names, looks.iter().position(|l| *l == shown)))],
+                    Some(tr(locale, "Island at rest", "灵动岛待机状态")),
+                    vec![item(
+                        Key::IdleLook,
+                        tr(locale, "Idle look", "待机外观"),
+                        Some(tr(locale, "What the closed island shows", "灵动岛收起时显示的内容")),
+                        Ctl::Choice(look_names, looks.iter().position(|l| *l == shown)),
+                    )],
                 ),
             ]
         }
         Section::Island => {
             let shows = vec![item(
                 Key::Fullscreen,
-                "In full-screen apps",
-                Some("Games and videos that fill the screen"),
-                Ctl::Choice(names(&FULLSCREEN), chosen(&FULLSCREEN, s.hide_in_fullscreen)),
+                tr(locale, "In full-screen apps", "全屏应用内"),
+                Some(tr(locale, "Games and videos that fill the screen", "全屏运行的游戏和视频应用")),
+                Ctl::Choice(names(&FULLSCREEN, locale), chosen(&FULLSCREEN, s.hide_in_fullscreen)),
             )];
             vec![
                 Block::Group(
-                    Some("Opening and closing"),
+                    Some(tr(locale, "Opening and closing", "展开与收起")),
                     vec![
-                        item(Key::HoverDelay, "Opens after", Some("How long the pointer rests on the island first"), Ctl::Choice(names(&HOVER), nearest(&HOVER, s.hover_delay_ms))),
-                        item(Key::CloseDelay, "Closes", Some("Once the pointer leaves the open island"), Ctl::Choice(names(&CLOSE), nearest(&CLOSE, s.collapse_delay_ms))),
-                        item(Key::Width, "Width when open", Some("Wider gives the pages more room"), Ctl::Stepper(format!("{:.0}", s.expanded_width))),
+                        item(
+                            Key::HoverDelay,
+                            tr(locale, "Opens after", "悬停延迟"),
+                            Some(tr(locale, "How long the pointer rests on the island first", "指针停留在灵动岛上多久后展开")),
+                            Ctl::Choice(names(&HOVER, locale), nearest(&HOVER, s.hover_delay_ms)),
+                        ),
+                        item(
+                            Key::CloseDelay,
+                            tr(locale, "Closes", "收起延迟"),
+                            Some(tr(locale, "Once the pointer leaves the open island", "指针移出展开的灵动岛后多久收起")),
+                            Ctl::Choice(names(&CLOSE, locale), nearest(&CLOSE, s.collapse_delay_ms)),
+                        ),
+                        item(
+                            Key::Width,
+                            tr(locale, "Width when open", "展开宽度"),
+                            Some(tr(locale, "Wider gives the pages more room", "更宽的尺寸可为页面提供更多空间")),
+                            Ctl::Stepper(format!("{:.0}", s.expanded_width)),
+                        ),
                     ],
                 ),
-                Block::Group(Some("Where it shows"), shows),
+                Block::Group(Some(tr(locale, "Where it shows", "显示位置")), shows),
             ]
         }
         Section::Music => vec![
             Block::Group(
-                Some("Lyrics"),
+                Some(tr(locale, "Lyrics", "歌词")),
                 vec![
-                    switch(Key::Lyrics, "Synced lyrics", Some("Lyrics move with the song, from LRCLIB"), s.lyrics),
-                    switch(Key::Pronunciation, "Lyrics pronunciation", Some("Romaji, pinyin and Korean under the lines"), s.lyrics_pronunciation),
-                    item(Key::LyricsOffset, "Timing", Some("Shift every line earlier or later"), Ctl::Stepper(offset_text(s.lyrics_offset_ms))),
+                    switch(
+                        Key::Lyrics,
+                        tr(locale, "Synced lyrics", "同步歌词"),
+                        Some(tr(locale, "Lyrics move with the song, from LRCLIB", "随歌曲进度同步滚动的歌词，来自 LRCLIB")),
+                        s.lyrics,
+                    ),
+                    switch(
+                        Key::Pronunciation,
+                        tr(locale, "Lyrics pronunciation", "歌词注音"),
+                        Some(tr(locale, "Romaji, pinyin and Korean under the lines", "在歌词下方显示日语注音、拼音与韩语发音")),
+                        s.lyrics_pronunciation,
+                    ),
+                    item(
+                        Key::LyricsOffset,
+                        tr(locale, "Timing", "时间偏移"),
+                        Some(tr(locale, "Shift every line earlier or later", "将全部歌词提前或延后")),
+                        Ctl::Stepper(offset_text(s.lyrics_offset_ms, locale)),
+                    ),
                 ],
             ),
-            Block::Group(Some("Closed island"), vec![switch(Key::MediaActivity, "Show what's playing", Some("The song and its cover on the closed island"), s.show_media_activity)]),
+            Block::Group(
+                Some(tr(locale, "Closed island", "收起的灵动岛")),
+                vec![switch(
+                    Key::MediaActivity,
+                    tr(locale, "Show what's playing", "显示正在播放"),
+                    Some(tr(locale, "The song and its cover on the closed island", "在收起的灵动岛上显示歌曲和封面")),
+                    s.show_media_activity,
+                )],
+            ),
         ],
         Section::Popups => vec![Block::Group(
-            Some("The island shows a pop-up for"),
+            Some(tr(locale, "The island shows a pop-up for", "灵动岛将在以下情况弹出提示")),
             vec![
-                switch(Key::HudVolume, "Volume", Some("When you change the volume or mute"), s.hud_volume),
-                switch(Key::HudPower, "Charger and battery", Some("When you plug in, unplug or run low"), s.hud_power),
-                switch(Key::HudBluetooth, "Bluetooth", Some("When headphones and other devices connect"), s.hud_bluetooth),
+                switch(Key::HudVolume, tr(locale, "Volume", "音量"), Some(tr(locale, "When you change the volume or mute", "调整音量或静音时")), s.hud_volume),
+                switch(
+                    Key::HudPower,
+                    tr(locale, "Charger and battery", "充电器与电池"),
+                    Some(tr(locale, "When you plug in, unplug or run low", "接通电源、拔出电源或电量不足时")),
+                    s.hud_power,
+                ),
+                switch(
+                    Key::HudBluetooth,
+                    tr(locale, "Bluetooth", "蓝牙"),
+                    Some(tr(locale, "When headphones and other devices connect", "连接耳机或其他设备时")),
+                    s.hud_bluetooth,
+                ),
             ],
         )],
         Section::Tabs => {
             let pages = start_pages(st);
             let start = PageKind::from_key(&s.start_page);
             let start_name = if pages.contains(&start) { start.title(locale) } else { pages.first().map_or(tr(locale, "Music", "音乐"), |p| p.title(locale)) };
-            let mut open = vec![switch(Key::RememberPage, "Open where you left off", Some("The page you last had open"), s.remember_page)];
+            let mut open = vec![switch(
+                Key::RememberPage,
+                tr(locale, "Open where you left off", "恢复上次页面"),
+                Some(tr(locale, "The page you last had open", "打开上次关闭前停留的页面")),
+                s.remember_page,
+            )];
             if !s.remember_page {
-                open.push(item(Key::StartPage, "Opens on", None, Ctl::Stepper(start_name.to_string())));
+                open.push(item(Key::StartPage, tr(locale, "Opens on", "默认打开"), None, Ctl::Stepper(start_name.to_string())));
             }
             // Notifications only in a copy that can read them; off, nothing listens.
             let tabs = crate::pages::hideable_tabs(st)
                 .iter()
                 .map(|&p| {
-                    let sub = (p == PageKind::Notifications).then_some("Messages from WhatsApp, Telegram and your phone");
+                    let sub = (p == PageKind::Notifications).then_some(tr(locale, "Messages from WhatsApp, Telegram and your phone", "来自 WhatsApp、Telegram 和手机的消息"));
                     item(Key::Tab(p), p.title(locale), sub, Ctl::Switch(Some(!st.tab_hidden(p))))
                 })
                 .collect();
-            vec![Block::Group(Some("When the island opens"), open), Block::Group(Some("Tabs in the island"), tabs), Block::Note("Add-ons' pages always have a tab while switched on.")]
+            vec![
+                Block::Group(Some(tr(locale, "When the island opens", "展开灵动岛时")), open),
+                Block::Group(Some(tr(locale, "Tabs in the island", "灵动岛中的标签页")), tabs),
+                Block::Note(tr(locale, "Add-ons' pages always have a tab while switched on.", "已启用的扩展页面会始终显示对应标签页。")),
+            ]
         }
         Section::Addons => vec![Block::Addons],
         Section::Focus => {
             let p = &s.pomodoro;
             let every = match p.long_every {
-                0 => "Never".to_string(),
-                1 => "1 session".to_string(),
-                n => format!("{n} sessions"),
+                0 => tr(locale, "Never", "从不").to_string(),
+                1 => tr(locale, "1 session", "1 次专注").to_string(),
+                n => match locale {
+                    Locale::En => format!("{n} sessions"),
+                    Locale::ZhCn => format!("{n} 次专注"),
+                },
             };
             vec![
                 Block::Group(
-                    Some("Lengths"),
+                    Some(tr(locale, "Lengths", "时长")),
                     vec![
-                        item(Key::FocusMin, "Focus", None, Ctl::Stepper(minutes(p.focus_min))),
-                        item(Key::ShortBreak, "Short break", None, Ctl::Stepper(minutes(p.short_break_min))),
-                        item(Key::LongBreak, "Long break", None, Ctl::Stepper(minutes(p.long_break_min))),
-                        item(Key::LongEvery, "Long break after", Some("Focus sessions before a long break"), Ctl::Stepper(every)),
+                        item(Key::FocusMin, tr(locale, "Focus", "专注"), None, Ctl::Stepper(minutes(p.focus_min, locale))),
+                        item(Key::ShortBreak, tr(locale, "Short break", "短休息"), None, Ctl::Stepper(minutes(p.short_break_min, locale))),
+                        item(Key::LongBreak, tr(locale, "Long break", "长休息"), None, Ctl::Stepper(minutes(p.long_break_min, locale))),
+                        item(
+                            Key::LongEvery,
+                            tr(locale, "Long break after", "长休息间隔"),
+                            Some(tr(locale, "Focus sessions before a long break", "进入长休息前的专注次数")),
+                            Ctl::Stepper(every),
+                        ),
                     ],
                 ),
                 Block::Group(
-                    Some("Starting by itself"),
+                    Some(tr(locale, "Starting by itself", "自动开始")),
                     vec![
-                        switch(Key::AutoBreaks, "Breaks", Some("A break starts when a focus session ends"), p.auto_start_breaks),
-                        switch(Key::AutoFocus, "Focus sessions", Some("The next session starts when a break ends"), p.auto_start_focus),
+                        switch(
+                            Key::AutoBreaks,
+                            tr(locale, "Breaks", "休息"),
+                            Some(tr(locale, "A break starts when a focus session ends", "专注结束后自动开始休息")),
+                            p.auto_start_breaks,
+                        ),
+                        switch(
+                            Key::AutoFocus,
+                            tr(locale, "Focus sessions", "专注时段"),
+                            Some(tr(locale, "The next session starts when a break ends", "休息结束后自动开始下一次专注")),
+                            p.auto_start_focus,
+                        ),
                     ],
                 ),
             ]
         }
         Section::Prayer => {
             let p = &s.prayer;
-            let countdown = if p.remind_before_min == 0 { "Off".to_string() } else { minutes(p.remind_before_min) };
+            let countdown = if p.remind_before_min == 0 { tr(locale, "Off", "关闭").to_string() } else { minutes(p.remind_before_min, locale) };
             let follow_sub = match p.follow {
-                PrayerFollow::Kemenag => "Kemenag's times, the government's Hijri dates",
-                PrayerFollow::Muhammadiyah => "Majelis Tarjih's times, the KHGT calendar",
+                PrayerFollow::Kemenag => tr(locale, "Kemenag's times, the government's Hijri dates", "Kemenag 礼拜时间与官方伊斯兰历日期"),
+                PrayerFollow::Muhammadiyah => tr(locale, "Majelis Tarjih's times, the KHGT calendar", "Majelis Tarjih 礼拜时间与 KHGT 历法"),
             };
             vec![
                 Block::Group(
-                    Some("Times and Hijri dates"),
-                    vec![item(Key::PrayerCalendar, "Follow", Some(follow_sub), Ctl::Choice(names(&FOLLOWS), chosen(&FOLLOWS, p.follow)))],
+                    Some(tr(locale, "Times and Hijri dates", "礼拜时间与伊斯兰历")),
+                    vec![item(
+                        Key::PrayerCalendar,
+                        tr(locale, "Follow", "计算标准"),
+                        Some(follow_sub),
+                        Ctl::Choice(names(&FOLLOWS, locale), chosen(&FOLLOWS, p.follow)),
+                    )],
                 ),
                 Block::Group(
-                    Some("When it's time"),
+                    Some(tr(locale, "When it's time", "到时提醒")),
                     vec![
-                        item(Key::PrayerSound, "Sound", Some("Subuh plays the tone"), Ctl::Choice(names(&SOUNDS), chosen(&SOUNDS, p.sound))),
-                        switch(Key::PrayerPause, "Pause music for the adzan", None, p.pause_music),
-                        item(Key::PrayerCountdown, "Countdown before each prayer", Some("On the closed island"), Ctl::Stepper(countdown)),
+                        item(
+                            Key::PrayerSound,
+                            tr(locale, "Sound", "提示音"),
+                            Some(tr(locale, "Subuh plays the tone", "晨礼将播放提示音")),
+                            Ctl::Choice(names(&SOUNDS, locale), chosen(&SOUNDS, p.sound)),
+                        ),
+                        switch(Key::PrayerPause, tr(locale, "Pause music for the adzan", "宣礼时暂停音乐"), None, p.pause_music),
+                        item(
+                            Key::PrayerCountdown,
+                            tr(locale, "Countdown before each prayer", "礼拜前倒计时"),
+                            Some(tr(locale, "On the closed island", "在收起的灵动岛上显示")),
+                            Ctl::Stepper(countdown),
+                        ),
                     ],
                 ),
-                Block::Group(Some("Place"), vec![switch(Key::PrayerFollow, "Follow my location", Some("Windows' location picks the nearest place"), p.follow_location)]),
-                Block::Note("Pick a place by hand on the island's Prayer page."),
+                Block::Group(
+                    Some(tr(locale, "Place", "地点")),
+                    vec![switch(
+                        Key::PrayerFollow,
+                        tr(locale, "Follow my location", "跟随当前位置"),
+                        Some(tr(locale, "macOS location picks the nearest place", "根据系统定位自动选择最近地点")),
+                        p.follow_location,
+                    )],
+                ),
+                Block::Note(tr(locale, "Pick a place by hand on the island's Prayer page.", "可在灵动岛的礼拜时间页手动选择地点。")),
             ]
         }
         Section::Caffeine => {
             let c = s.caffeine.sane();
-            let remind = format!("On the island, {} minutes before", caffeine::REMIND_BEFORE);
+            let remind = match locale {
+                Locale::En => format!("On the island, {} minutes before", caffeine::REMIND_BEFORE),
+                Locale::ZhCn => format!("提前 {} 分钟在灵动岛提醒", caffeine::REMIND_BEFORE),
+            };
             vec![
                 Block::Group(
-                    Some("Last call"),
+                    Some(tr(locale, "Last call", "最晚饮用提醒")),
                     vec![
-                        item(Key::CaffeineBedtime, "Bedtime", Some("When you usually go to sleep"), Ctl::Stepper(caffeine::hhmm(c.bedtime.into()))),
-                        item(Key::CaffeineHalfLife, "Half-life", Some("Most adults: 2 to 10 hours"), Ctl::Stepper(half_life_text(c.half_life))),
-                        item(Key::CaffeineBedLimit, "Left at bedtime", Some("Last call is when more than this of one drink would still be in you at bedtime"), Ctl::Stepper(format!("{} mg", c.bed_limit_mg))),
-                        switch(Key::CaffeineRemind, "Remind me before last call", Some(remind.as_str()), c.remind),
+                        item(
+                            Key::CaffeineBedtime,
+                            tr(locale, "Bedtime", "就寝时间"),
+                            Some(tr(locale, "When you usually go to sleep", "通常入睡的时间")),
+                            Ctl::Stepper(caffeine::hhmm(c.bedtime.into())),
+                        ),
+                        item(
+                            Key::CaffeineHalfLife,
+                            tr(locale, "Half-life", "半衰期"),
+                            Some(tr(locale, "Most adults: 2 to 10 hours", "多数成年人为 2 至 10 小时")),
+                            Ctl::Stepper(half_life_text(c.half_life, locale)),
+                        ),
+                        item(
+                            Key::CaffeineBedLimit,
+                            tr(locale, "Left at bedtime", "睡前残留上限"),
+                            Some(tr(
+                                locale,
+                                "Last call is when more than this of one drink would still be in you at bedtime",
+                                "若单杯饮品在就寝时残留超过此值，即达到最晚饮用时间",
+                            )),
+                            Ctl::Stepper(format!("{} mg", c.bed_limit_mg)),
+                        ),
+                        switch(Key::CaffeineRemind, tr(locale, "Remind me before last call", "在最晚饮用前提醒"), Some(remind.as_str()), c.remind),
                     ],
                 ),
-                Block::Group(None, vec![item(Key::CaffeineDayLimit, "Day limit", Some("400 mg a day for healthy adults, 200 mg in pregnancy"), Ctl::Stepper(format!("{} mg", c.day_limit_mg)))]),
-                Block::Note("Add what you drink on the island's Caffeine page."),
+                Block::Group(
+                    None,
+                    vec![item(
+                        Key::CaffeineDayLimit,
+                        tr(locale, "Day limit", "每日上限"),
+                        Some(tr(locale, "400 mg a day for healthy adults, 200 mg in pregnancy", "健康成年人每日 400 mg，孕期每日 200 mg")),
+                        Ctl::Stepper(format!("{} mg", c.day_limit_mg)),
+                    )],
+                ),
+                Block::Note(tr(locale, "Add what you drink on the island's Caffeine page.", "可在灵动岛的咖啡因页记录你的饮品。")),
             ]
         }
         Section::About => vec![
@@ -601,15 +767,35 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
             Block::Group(
                 None,
                 vec![
-                    item(Key::ReleaseNotes, "What's new", Some("This version's release notes"), Ctl::Button("Open")),
-                    item(Key::LyricsCredit, "Lyrics", Some("Synced lyrics come from LRCLIB"), Ctl::Button("lrclib.net")),
+                    item(
+                        Key::ReleaseNotes,
+                        tr(locale, "What's new", "更新日志"),
+                        Some(tr(locale, "This version's release notes", "查看当前版本的更新说明")),
+                        Ctl::Button(tr(locale, "Open", "打开")),
+                    ),
+                    item(
+                        Key::LyricsCredit,
+                        tr(locale, "Lyrics", "歌词来源"),
+                        Some(tr(locale, "Synced lyrics come from LRCLIB", "同步歌词由 LRCLIB 提供")),
+                        Ctl::Button("lrclib.net"),
+                    ),
                 ],
             ),
             Block::Group(
-                Some("Files"),
+                Some(tr(locale, "Files", "文件")),
                 vec![
-                    item(Key::SettingsFile, "Settings file", Some("settings.json, the same settings as a file"), Ctl::Button("Open")),
-                    item(Key::DataFolder, "Data folder", Some("Tasks, the Shelf and your Focus history"), Ctl::Button("Open")),
+                    item(
+                        Key::SettingsFile,
+                        tr(locale, "Settings file", "设置文件"),
+                        Some(tr(locale, "settings.json, the same settings as a file", "settings.json，以文件形式保存的相同设置")),
+                        Ctl::Button(tr(locale, "Open", "打开")),
+                    ),
+                    item(
+                        Key::DataFolder,
+                        tr(locale, "Data folder", "数据文件夹"),
+                        Some(tr(locale, "Tasks, the Shelf and your Focus history", "待办、暂存架和你的专注记录")),
+                        Ctl::Button(tr(locale, "Open", "打开")),
+                    ),
                 ],
             ),
         ],
@@ -1135,7 +1321,7 @@ fn draw(ui: &mut Ui, st: &mut AppState, section: Section, frame: Frame, light: b
 
     let picked = draw_sidebar(ui, st, side, section, frame.top, m);
     let content = Rect::new(side.right() + PAD, card.y, card.right() - side.right() - 2.0 * PAD, card.h);
-    ui.c.text(section.title(), Rect::new(content.x, card.y + TITLE_Y, content.w - 40.0, TITLE_H), &TextStyle::new(22.0).weight(Weight::Bold));
+    ui.c.text(section.title(st.locale()), Rect::new(content.x, card.y + TITLE_Y, content.w - 40.0, TITLE_H), &TextStyle::new(22.0).weight(Weight::Bold));
     let close = frame.own_chrome && draw_close(ui, card, m);
 
     let view = Rect::new(content.x - PAD / 2.0, card.y + CONTENT_Y, content.w + PAD, card.bottom() - CONTENT_Y - card.y - 1.0);
@@ -1204,9 +1390,10 @@ fn draw_close(ui: &mut Ui, card: Rect, m: &mut Motion) -> bool {
 /// (About at the bottom). The highlight glides to the section picked.
 /// `top`: room for the Mac's window buttons.
 fn draw_sidebar(ui: &mut Ui, st: &mut AppState, side: Rect, section: Section, top: f32, m: &mut Motion) -> Option<Section> {
+    let locale = st.locale();
     let icon_c = Point::new(side.x + 20.0 + 12.0, side.y + top + 32.0);
     crate::oyen::app_icon(ui.c, icon_c, 24.0);
-    ui.c.text("Advanced settings", Rect::new(icon_c.x + 20.0, side.y + top + 20.0, side.w - 60.0, 24.0), &TextStyle::headline());
+    ui.c.text(sidebar_title(locale), Rect::new(icon_c.x + 20.0, side.y + top + 20.0, side.w - 60.0, 24.0), &TextStyle::headline());
     let list = sections(st);
     let about_at = side.bottom() - 12.0 - NAV_H;
     let row_y = |i: usize, s: Section| if s == Section::About { about_at } else { side.y + top + NAV_Y + i as f32 * (NAV_H + NAV_GAP) };
@@ -1247,7 +1434,7 @@ fn draw_sidebar(ui: &mut Ui, st: &mut AppState, side: Rect, section: Section, to
         }
         let tx = tile.right() + 10.0;
         let style = TextStyle::body().weight(if on { Weight::Semibold } else { Weight::Regular }).color(if on { palette::TEXT } else { Color::white(0.82) });
-        ui.c.text(s.title(), Rect::new(tx, r.y, (r.right() - tx - 6.0).max(0.0), r.h), &style);
+        ui.c.text(s.title(locale), Rect::new(tx, r.y, (r.right() - tx - 6.0).max(0.0), r.h), &style);
     }
     picked
 }
@@ -1319,7 +1506,7 @@ fn draw_block(ui: &mut Ui, st: &mut AppState, b: &Block, bi: usize, at: Rect, vi
                 y += rh;
             }
         }
-        Block::Version => draw_version(ui, r, sf),
+        Block::Version => draw_version(ui, r, sf, st.locale()),
         Block::Themes => draw_themes(ui, st, r, view, sf, m),
         Block::Addons => crate::pages::addons::draw(ui, st, r),
         Block::Note(t) => ui.c.text(t, Rect::new(r.x + 2.0, r.y, r.w, r.h), &TextStyle::footnote().color(palette::TEXT_FAINT)),
@@ -1515,7 +1702,7 @@ fn fill_row(ui: &mut Ui, row: Rect, c: Color, (first, last): (bool, bool)) {
 }
 
 /// The version card: Oyen's tile, "Oyenza Studio" and this version.
-fn draw_version(ui: &mut Ui, r: Rect, sf: &Surfaces) {
+fn draw_version(ui: &mut Ui, r: Rect, sf: &Surfaces, locale: Locale) {
     fill_group(ui, r, sf.group);
     let head = Rect::new(r.x + ROW_PAD, r.y, r.w - 2.0 * ROW_PAD, 72.0);
     let cy = head.center().y;
@@ -1523,7 +1710,7 @@ fn draw_version(ui: &mut Ui, r: Rect, sf: &Surfaces) {
     let tx = head.x + 54.0;
     let w = (head.right() - tx).max(0.0);
     ui.c.text("Oyenza Studio", Rect::new(tx, cy - 20.0, w, 22.0), &TextStyle::headline());
-    ui.c.text(&format!("Version {VERSION}"), Rect::new(tx, cy + 2.0, w, 17.0), &TextStyle::footnote().color(palette::TEXT_DIM));
+    ui.c.text(&version_text(locale), Rect::new(tx, cy + 2.0, w, 17.0), &TextStyle::footnote().color(palette::TEXT_DIM));
 }
 
 /// How tall the theme cards are together: as many rows as they fill.
@@ -1545,17 +1732,18 @@ fn theme_card(r: Rect, i: usize) -> Rect {
 /// on it as the theme draws it, the name and a line. The ring and the tick
 /// fade to the theme picked.
 fn draw_themes(ui: &mut Ui, st: &mut AppState, r: Rect, view: Rect, sf: &Surfaces, m: &mut Motion) {
-    ui.c.text("Theme", Rect::new(r.x + 2.0, r.y, r.w, GROUP_TITLE_H - 6.0), &TextStyle::footnote().weight(Weight::Semibold).color(palette::TEXT_DIM));
+    let locale = st.locale();
+    ui.c.text(tr(locale, "Theme", "主题"), Rect::new(r.x + 2.0, r.y, r.w, GROUP_TITLE_H - 6.0), &TextStyle::footnote().weight(Weight::Semibold).color(palette::TEXT_DIM));
     let accent = st.accent;
     let mut picked = None;
-    for (i, (theme, name, line)) in THEMES.iter().enumerate() {
+    for (i, (theme, name, line)) in themes(locale).into_iter().enumerate() {
         let c = theme_card(r, i);
         let id = wid_n("settingswin.theme", i as u64);
         let resp = match visible(c, view) {
             Some(hit) => ui.button(id, hit),
             None => Default::default(),
         };
-        let on = st.settings.theme == *theme;
+        let on = st.settings.theme == theme;
         fill_group(ui, c, sf.group);
         let lit_to = if resp.pressed { 1.0 } else if resp.hovered { 0.6 } else { 0.0 };
         let lit = m.fade(mkey(id, K_WASH), lit_to, WASH);
@@ -1572,7 +1760,7 @@ fn draw_themes(ui: &mut Ui, st: &mut AppState, r: Rect, view: Rect, sf: &Surface
             ui.c.stroke_rrect(c.inset(1.0, 1.0), GROUP_R - 1.0, accent.mul_alpha(ring), 2.0);
         }
         let screen = Rect::new(c.x + 10.0, c.y + 10.0, c.w - 20.0, THEME_PREVIEW_H);
-        ui.c.unthemed(|cv| draw_theme_preview(cv, *theme, screen));
+        ui.c.unthemed(|cv| draw_theme_preview(cv, theme, screen));
         let tx = c.x + 12.0;
         let ty = screen.bottom() + 10.0;
         let tw = c.w - 24.0 - if on { 20.0 } else { 0.0 };
@@ -1586,7 +1774,7 @@ fn draw_themes(ui: &mut Ui, st: &mut AppState, r: Rect, view: Rect, sf: &Surface
             });
         }
         if resp.clicked {
-            picked = Some(*theme);
+            picked = Some(theme);
         }
     }
     if let Some(t) = picked.filter(|t| *t != st.settings.theme) {
@@ -1845,7 +2033,7 @@ mod tests {
         // After Focus (and Prayer times while that is on), with its cup.
         let at = list.iter().position(|s| *s == Section::Caffeine).expect("its section");
         assert_eq!((list[at - 1], list.last()), (Section::Focus, Some(&Section::About)));
-        assert_eq!((Section::Caffeine.title(), Section::Caffeine.key(), Section::Caffeine.icon()), ("Caffeine", "caffeine", Icon::Coffee));
+        assert_eq!((Section::Caffeine.title(Locale::En), Section::Caffeine.key(), Section::Caffeine.icon()), ("Caffeine", "caffeine", Icon::Coffee));
         // Switched off, it goes from the sidebar (an open window shows General).
         st.addons.insert(poni_core::addons::CAFFEINE.id, poni_core::addons::Status::Off);
         assert!(!sections(&st).contains(&Section::Caffeine));
@@ -1996,8 +2184,9 @@ mod tests {
 
     #[test]
     fn every_theme_has_a_card_in_the_pickers_order() {
-        assert_eq!(THEMES.map(|t| t.1), ["Classic", "Oyen", "Glass", "Pill", "Diorama"]);
-        for (i, (theme, name, line)) in THEMES.iter().enumerate() {
+        let cards = themes(Locale::En);
+        assert_eq!(cards.map(|t| t.1), ["Classic", "Oyen", "Glass", "Pill", "Diorama"]);
+        for (i, (theme, name, line)) in cards.iter().enumerate() {
             assert_eq!(place(*theme), i, "{name}");
             assert!(!line.is_empty(), "{name} says what it is");
         }
@@ -2034,7 +2223,7 @@ mod tests {
         let mut st = state();
         // In every theme: Pill's fifth idle look is one more choice in its
         // row, not one more row.
-        for (theme, _, _) in THEMES {
+        for (theme, _, _) in themes(Locale::En) {
             st.settings.theme = theme;
             let content: f32 = blocks(Section::Appearance, &st).iter().map(|b| block_h(&st, b) + GROUP_GAP).sum();
             // What the card shows under its title, less the room the scroll
@@ -2170,8 +2359,144 @@ mod tests {
 
     #[test]
     fn lyrics_timing_reads_as_earlier_or_later() {
-        assert_eq!(offset_text(0), "On time");
-        assert_eq!(offset_text(300), "−0.3 s");
-        assert_eq!(offset_text(-1200), "+1.2 s");
+        assert_eq!(offset_text(0, Locale::En), "On time");
+        assert_eq!(offset_text(300, Locale::En), "−0.3 s");
+        assert_eq!(offset_text(-1200, Locale::En), "+1.2 s");
+        assert_eq!(offset_text(0, Locale::ZhCn), "准时");
+        assert_eq!(offset_text(300, Locale::ZhCn), "−0.3 秒");
+        assert_eq!(offset_text(-1200, Locale::ZhCn), "+1.2 秒");
+    }
+
+    fn has_cjk(s: &str) -> bool {
+        s.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c))
+    }
+
+    fn allowed_non_cjk_in_zh(s: &str) -> bool {
+        matches!(s, "Oyen" | "English" | "Kemenag" | "Muhammadiyah (KHGT)" | "lrclib.net")
+            || s.chars().all(|c| c.is_ascii_digit() || matches!(c, ':' | '.' | ' ' | 'm' | 'g' | '+' | '−' | '-'))
+    }
+
+    #[test]
+    fn section_titles_and_chrome_follow_locale_and_glossary() {
+        let expected = [
+            (Section::General, "General", "通用"),
+            (Section::Appearance, "Appearance", "外观"),
+            (Section::Island, "Island", "灵动岛"),
+            (Section::Music, "Music and lyrics", "音乐与歌词"),
+            (Section::Popups, "Pop-ups", "弹窗"),
+            (Section::Tabs, "Tabs", "标签页"),
+            (Section::Addons, "Add-ons", "扩展"),
+            (Section::Focus, "Focus", "专注"),
+            (Section::Prayer, "Prayer times", "礼拜时间"),
+            (Section::Caffeine, "Caffeine", "咖啡因"),
+            (Section::About, "About", "关于"),
+        ];
+        assert_eq!(expected.len(), Section::ALL.len());
+        for (sec, en, zh) in expected {
+            assert_eq!(sec.title(Locale::En), en);
+            assert_eq!(sec.title(Locale::ZhCn), zh);
+        }
+        assert_eq!(sidebar_title(Locale::En), "Advanced settings");
+        assert_eq!(sidebar_title(Locale::ZhCn), "高级设置");
+        assert_eq!(version_text(Locale::En), format!("Version {VERSION}"));
+        assert_eq!(version_text(Locale::ZhCn), format!("版本 {VERSION}"));
+    }
+
+    #[test]
+    fn themes_match_glossary_in_both_locales() {
+        let en = themes(Locale::En);
+        let zh = themes(Locale::ZhCn);
+        assert_eq!(en.map(|t| t.1), ["Classic", "Oyen", "Glass", "Pill", "Diorama"]);
+        assert_eq!(zh.map(|t| t.1), ["经典", "Oyen", "玻璃", "胶囊", "像素微景"]);
+        for ((t_en, _, desc_en), (t_zh, name_zh, desc_zh)) in en.iter().zip(zh.iter()) {
+            assert_eq!(t_en, t_zh);
+            assert!(!desc_en.is_empty());
+            assert!(has_cjk(desc_zh), "theme {name_zh} description should be Chinese: {desc_zh}");
+            assert_ne!(desc_en, desc_zh);
+        }
+    }
+
+    #[test]
+    fn all_sections_blocks_localize_completely_without_leftover_english() {
+        let mut st = state();
+        st.settings.set_addon(poni_core::addons::SYSTEM.id, true);
+        st.settings.set_addon(poni_core::addons::PRAYER_TIMES.id, true);
+        st.settings.set_addon(poni_core::addons::CAFFEINE.id, true);
+        st.settings.theme = Theme::Pill;
+        st.settings.remember_page = false;
+        st.notify_can = true;
+
+        st.settings.language = LanguagePreference::En;
+        let en_blocks: Vec<(Section, Vec<Block>)> = Section::ALL.into_iter().map(|s| (s, blocks(s, &st))).collect();
+
+        st.settings.language = LanguagePreference::ZhCn;
+        for (sec, en_sec) in en_blocks {
+            let zh_sec = blocks(sec, &st);
+            assert_eq!(en_sec.len(), zh_sec.len(), "block count mismatch for {sec:?}");
+            for (b_en, b_zh) in en_sec.iter().zip(zh_sec.iter()) {
+                match (b_en, b_zh) {
+                    (Block::Group(t_en, items_en), Block::Group(t_zh, items_zh)) => {
+                        if let (Some(te), Some(tz)) = (t_en, t_zh) {
+                            assert!(has_cjk(tz), "{sec:?} group title not Chinese: {tz}");
+                            assert_ne!(te, tz, "{sec:?} group title unchanged: {te}");
+                        }
+                        assert_eq!(items_en.len(), items_zh.len(), "{sec:?} row count mismatch");
+                        for (ie, iz) in items_en.iter().zip(items_zh.iter()) {
+                            assert_eq!(ie.key, iz.key);
+                            assert!(has_cjk(&iz.label), "{sec:?} {:?} label not Chinese: {}", iz.key, iz.label);
+                            assert_ne!(ie.label, iz.label, "{sec:?} {:?} label unchanged", iz.key);
+                            if let (Some(se), Some(sz)) = (&ie.sub, &iz.sub) {
+                                assert!(has_cjk(sz), "{sec:?} {:?} sub not Chinese: {sz}", iz.key);
+                                assert_ne!(se, sz, "{sec:?} {:?} sub unchanged", iz.key);
+                            }
+                            match (&ie.ctl, &iz.ctl) {
+                                (Ctl::Choice(ce, _), Ctl::Choice(cz, _)) => {
+                                    assert_eq!(ce.len(), cz.len());
+                                    for c in cz {
+                                        assert!(has_cjk(c) || allowed_non_cjk_in_zh(c), "{sec:?} {:?} choice not localized: {c}", iz.key);
+                                    }
+                                }
+                                (Ctl::Stepper(_), Ctl::Stepper(vz)) => {
+                                    assert!(has_cjk(vz) || allowed_non_cjk_in_zh(vz), "{sec:?} {:?} stepper not localized: {vz}", iz.key);
+                                }
+                                (Ctl::Button(_), Ctl::Button(bz)) => {
+                                    assert!(has_cjk(bz) || allowed_non_cjk_in_zh(bz), "{sec:?} {:?} button not localized: {bz}", iz.key);
+                                }
+                                (Ctl::Switch(_), Ctl::Switch(_)) => {}
+                                other => panic!("{sec:?} {:?} control mismatch: {other:?}", iz.key),
+                            }
+                        }
+                    }
+                    (Block::Note(ne), Block::Note(nz)) => {
+                        assert!(has_cjk(nz), "{sec:?} note not Chinese: {nz}");
+                        assert_ne!(ne, nz, "{sec:?} note unchanged");
+                    }
+                    (Block::Version, Block::Version) | (Block::Themes, Block::Themes) | (Block::Addons, Block::Addons) => {}
+                    other => panic!("{sec:?} block mismatch: {other:?}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn switching_language_preference_updates_blocks_immediately() {
+        let mut st = state();
+        st.settings.language = LanguagePreference::En;
+        assert_eq!(row(Section::General, &st, Key::Language).map(|i| i.label), Some("Language".into()));
+
+        st.cmds.clear();
+        apply(&mut st, Key::Language, Act::Pick(2));
+        assert_eq!(st.settings.language, LanguagePreference::ZhCn);
+        assert_eq!(st.locale(), Locale::ZhCn);
+        assert!(st.cmds.iter().any(|c| matches!(c, Command::SaveSettings)));
+        assert_eq!(row(Section::General, &st, Key::Language).map(|i| i.label), Some("语言".into()));
+        assert_eq!(row(Section::General, &st, Key::Sounds).map(|i| i.label), Some("提示音".into()));
+
+        st.cmds.clear();
+        apply(&mut st, Key::Language, Act::Pick(1));
+        assert_eq!(st.settings.language, LanguagePreference::En);
+        assert_eq!(st.locale(), Locale::En);
+        assert!(st.cmds.iter().any(|c| matches!(c, Command::SaveSettings)));
+        assert_eq!(row(Section::General, &st, Key::Sounds).map(|i| i.label), Some("Sounds".into()));
     }
 }

@@ -376,3 +376,14 @@ pub fn frame_top_left() -> Option<(f64, f64, f64, f64)> {
         })
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_title_switches_between_english_and_simplified_chinese() {
+        assert_eq!(window_title(Locale::En), "Oyenza Studio Advanced Settings");
+        assert_eq!(window_title(Locale::ZhCn), "Oyenza Studio 高级设置");
+    }
+}
