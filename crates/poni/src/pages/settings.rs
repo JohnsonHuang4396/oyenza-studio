@@ -12,7 +12,7 @@ use crate::state::AppState;
 use crate::ui::{wid, wid_n, Ui, PILL_SMALL};
 use crate::version::VERSION;
 use poni_core::geom::{palette, Color, Point, Rect};
-use poni_core::i18n::{tr, LanguagePreference};
+use poni_core::i18n::{tr, LanguagePreference, Locale};
 use poni_core::settings::{IdleStyle, Theme};
 
 /// Pickers under their labels (or a row each on a narrow island), then the
@@ -57,24 +57,35 @@ const CHIP_ICON_GAP: f32 = 5.0;
 const CHIP_GAP: f32 = 6.0;
 
 // Glass: on Windows from a copy of the screen, on a Mac macOS's own glass.
-const THEMES: [(Theme, &str); 5] = [(Theme::Classic, "Classic"), (Theme::Oyen, "Oyen"), (Theme::Glass, "Glass"), (Theme::Pill, "Pill"), (Theme::Diorama, "Diorama")];
+const THEMES: [Theme; 5] = [Theme::Classic, Theme::Oyen, Theme::Glass, Theme::Pill, Theme::Diorama];
+
+/// Localized display name for each theme (strictly following GLOSSARY.md).
+pub(crate) fn theme_name(t: Theme, locale: Locale) -> &'static str {
+    match t {
+        Theme::Classic => tr(locale, "Classic", "经典"),
+        Theme::Oyen => "Oyen",
+        Theme::Glass => tr(locale, "Glass", "玻璃"),
+        Theme::Pill => tr(locale, "Pill", "胶囊"),
+        Theme::Diorama => tr(locale, "Diorama", "像素微景"),
+    }
+}
 
 /// An idle look's name in the picker (`eyes` is Oyen in his theme).
-fn idle_name(s: IdleStyle, eyes: &'static str) -> &'static str {
+fn idle_name(s: IdleStyle, eyes: &'static str, locale: Locale) -> &'static str {
     match s {
-        IdleStyle::Clock => "Clock",
+        IdleStyle::Clock => tr(locale, "Clock", "时钟"),
         IdleStyle::Eyes => eyes,
-        IdleStyle::Minimal => "Minimal",
-        IdleStyle::Hidden => "Hidden",
-        IdleStyle::Status => "Status",
+        IdleStyle::Minimal => tr(locale, "Minimal", "极简"),
+        IdleStyle::Hidden => tr(locale, "Hidden", "隐藏"),
+        IdleStyle::Status => tr(locale, "Status", "状态栏"),
     }
 }
 
 /// The idle looks `theme` offers, as the picker names them.
-fn idle_names(theme: Theme) -> Vec<&'static str> {
+fn idle_names(theme: Theme, locale: Locale) -> Vec<&'static str> {
     // In the Oyen theme the eyes are Oyen's own (as in the tray menu).
-    let eyes = if theme == Theme::Oyen { "Oyen" } else { "Eyes" };
-    status::looks(theme).iter().map(|s| idle_name(*s, eyes)).collect()
+    let eyes = if theme == Theme::Oyen { "Oyen" } else { tr(locale, "Eyes", "眼睛") };
+    status::looks(theme).iter().map(|s| idle_name(*s, eyes, locale)).collect()
 }
 
 /// The switches, as the tray menu names them.
@@ -86,31 +97,45 @@ enum Switch {
     Autostart,
 }
 
+impl Switch {
+    fn label(self, locale: Locale) -> &'static str {
+        match self {
+            Switch::Lyrics => tr(locale, "Synced lyrics", "同步歌词"),
+            Switch::Pronunciation => tr(locale, "Lyrics pronunciation", "歌词注音"),
+            Switch::Sounds => tr(locale, "Sounds", "提示音"),
+            Switch::Autostart => tr(locale, "Start at login", "登录时启动"),
+        }
+    }
+}
+
 /// What a row of the two columns holds: a switch, the full-screen choice
-/// (the tray menu's "In full-screen apps" submenu), or this copy's version
-/// with Check now.
+/// (the tray menu's "In full-screen apps" submenu), or this copy's version.
 #[derive(Clone, Copy)]
 enum Row {
-    Switch(Switch, &'static str),
+    Switch(Switch),
     Fullscreen,
     Version,
 }
 
 const LEFT: &[Row] = &[
-    Row::Switch(Switch::Lyrics, "Synced lyrics"),
-    Row::Switch(Switch::Pronunciation, "Lyrics pronunciation"),
-    Row::Switch(Switch::Sounds, "Sounds"),
+    Row::Switch(Switch::Lyrics),
+    Row::Switch(Switch::Pronunciation),
+    Row::Switch(Switch::Sounds),
 ];
 // The version took the row of the new versions' switch (Clipboard history's
 // before it), so the columns stay even.
-const RIGHT: &[Row] = &[Row::Version, Row::Fullscreen, Row::Switch(Switch::Autostart, "Start with Windows")];
+const RIGHT: &[Row] = &[Row::Version, Row::Fullscreen, Row::Switch(Switch::Autostart)];
 const COLUMNS: [&[Row]; 2] = [LEFT, RIGHT];
 /// Rows in the taller column.
 const ROWS: usize = if LEFT.len() > RIGHT.len() { LEFT.len() } else { RIGHT.len() };
 
 /// The full-screen choices as the tray menu names them, and the
 /// `hide_in_fullscreen` each one sets.
-const FULLSCREEN: [(bool, &str); 2] = [(true, "Hide"), (false, "Stay on top")];
+const FULLSCREEN: [bool; 2] = [true, false];
+
+fn fullscreen_names(locale: Locale) -> [&'static str; 2] {
+    [tr(locale, "Hide", "隐藏"), tr(locale, "Stay on top", "保持置顶")]
+}
 
 /// Advanced settings, the last row (the self-test presses it).
 pub const ADVANCED_ID: &str = "settings.advanced";
@@ -120,26 +145,29 @@ pub fn height(_st: &AppState) -> f32 {
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let locale = st.locale();
     let col_w = ((area.w - COL_GAP) / 2.0).max(0.0);
     let cols = [area.x, area.x + col_w + COL_GAP];
     let label_st = TextStyle::caption().weight(Weight::Semibold).color(palette::TEXT_FAINT);
 
     // Pickers.
-    let theme_names: Vec<&str> = THEMES.iter().map(|t| t.1).collect();
-    let theme_sel = THEMES.iter().position(|t| t.0 == st.settings.theme).unwrap_or(0);
+    let theme_names: Vec<&str> = THEMES.iter().map(|&t| theme_name(t, locale)).collect();
+    let theme_sel = THEMES.iter().position(|&t| t == st.settings.theme).unwrap_or(0);
     let looks = status::looks(st.settings.theme);
-    let look_names = idle_names(st.settings.theme);
+    let look_names = idle_names(st.settings.theme, locale);
     let look_sel = looks.iter().position(|s| *s == status::shown(st.settings.theme, st.settings.idle_style)).unwrap_or(0);
     // Side by side under their labels when both fit their columns, each
     // closed up only as far as it needs; else a row each. Whether they fit is
     // asked of the five themes and of this theme's own looks: at the default
     // width both do in every theme, and an island narrower than about 560
     // gives each a row, where every name has its room.
+    let theme_label = tr(locale, "THEME", "主题");
+    let idle_label = tr(locale, "IDLE LOOK", "静息样式");
     let theme_pad = pad_to_fit(ui, &theme_names, col_w);
     let side_by_side = theme_pad >= SEG_PAD_MIN && pad_to_fit(ui, &look_names, col_w) >= SEG_PAD_MIN;
     let (theme_pick, look_pick) = if side_by_side {
-        ui.c.text("THEME", Rect::new(cols[0], area.y + LABELS_Y, col_w, 14.0), &label_st);
-        ui.c.text("IDLE LOOK", Rect::new(cols[1], area.y + LABELS_Y, col_w, 14.0), &label_st);
+        ui.c.text(theme_label, Rect::new(cols[0], area.y + LABELS_Y, col_w, 14.0), &label_st);
+        ui.c.text(idle_label, Rect::new(cols[1], area.y + LABELS_Y, col_w, 14.0), &label_st);
         let y = area.y + PICKERS_Y;
         let look_pad = pad_to_fit(ui, &look_names, col_w);
         (
@@ -149,7 +177,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     } else {
         // A row each, the labels in a column of their own and both pickers
         // starting after it.
-        let labels = ["THEME", "IDLE LOOK"];
+        let labels = [theme_label, idle_label];
         let label_w = labels.iter().map(|l| ui.c.measure(l, &label_st, 300.0).0.ceil()).fold(0.0f32, f32::max);
         let x = area.x + label_w + STACK_GAP;
         let pick = |ui: &mut Ui, i: usize, id: &str, names: &[&str], sel: usize| {
@@ -161,7 +189,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         (pick(ui, 0, "settings.theme", &theme_names, theme_sel), pick(ui, 1, "settings.idle", &look_names, look_sel))
     };
     if let Some(i) = theme_pick {
-        st.settings.theme = THEMES[i].0;
+        st.settings.theme = THEMES[i];
         st.cmd(Command::SaveSettings);
     }
     if let Some(i) = look_pick {
@@ -176,21 +204,21 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         for (r, &kind) in column.iter().enumerate() {
             let row = Rect::new(cols[c], area.y + SWITCHES_Y + r as f32 * ROW_H, col_w, ROW_H);
             match kind {
-                Row::Switch(sw, label) => {
-                    let label = if sw == Switch::Autostart { "Start at login" } else { label };
+                Row::Switch(sw) => {
                     let on = switch_on(st, sw);
                     let id = wid_n("settings.switch", (c * ROWS + r) as u64);
-                    if switch_row_on(ui, id, row, label, on, accent, card) {
+                    if switch_row_on(ui, id, row, sw.label(locale), on, accent, card) {
                         flip(st, sw, on);
                     }
                 }
                 Row::Version => {
-                    text_with_dim(ui, "Version", VERSION, row, TextStyle::body());
+                    text_with_dim(ui, tr(locale, "Version", "版本"), VERSION, row, TextStyle::body());
                 }
                 Row::Fullscreen => {
-                    let sel = FULLSCREEN.iter().position(|f| f.0 == st.settings.hide_in_fullscreen).unwrap_or(0);
-                    if let Some(i) = choice_row(ui, row, "In full-screen apps", "settings.fullscreen", &FULLSCREEN.map(|f| f.1), sel) {
-                        st.settings.hide_in_fullscreen = FULLSCREEN[i].0;
+                    let sel = FULLSCREEN.iter().position(|&f| f == st.settings.hide_in_fullscreen).unwrap_or(0);
+                    let names = fullscreen_names(locale);
+                    if let Some(i) = choice_row(ui, row, tr(locale, "In full-screen apps", "全屏应用时"), "settings.fullscreen", &names, sel) {
+                        st.settings.hide_in_fullscreen = FULLSCREEN[i];
                         st.cmd(Command::SaveSettings);
                     }
                 }
@@ -226,7 +254,7 @@ fn draw_advanced(ui: &mut Ui, st: &mut AppState, r: Rect, card: Option<(Rect, f3
     }
     let icon = Rect::new(r.right() - ADVANCED_ICON, r.center().y - ADVANCED_ICON / 2.0, ADVANCED_ICON, ADVANCED_ICON);
     ui.c.icon(Icon::Open, icon, if lit { palette::TEXT } else { palette::TEXT_DIM });
-    ui.c.text("Advanced settings", Rect::new(r.x, r.y, (icon.x - 10.0 - r.x).max(0.0), r.h), &TextStyle::body());
+    ui.c.text(tr(st.locale(), "Advanced settings", "高级设置"), Rect::new(r.x, r.y, (icon.x - 10.0 - r.x).max(0.0), r.h), &TextStyle::body());
     if resp.clicked {
         st.cmd(Command::OpenSettings);
     }
@@ -446,25 +474,35 @@ mod tests {
 
     #[test]
     fn the_theme_picker_has_every_theme_by_its_name() {
-        assert_eq!(THEMES.map(|t| t.1), ["Classic", "Oyen", "Glass", "Pill", "Diorama"]);
-        for (i, (theme, name)) in THEMES.iter().enumerate() {
-            assert_eq!(place(*theme), i, "{name}");
+        assert_eq!(THEMES.map(|t| theme_name(t, Locale::En)), ["Classic", "Oyen", "Glass", "Pill", "Diorama"]);
+        assert_eq!(THEMES.map(|t| theme_name(t, Locale::ZhCn)), ["经典", "Oyen", "玻璃", "胶囊", "像素微景"]);
+        for (i, theme) in THEMES.iter().enumerate() {
+            assert_eq!(place(*theme), i, "{theme:?}");
         }
     }
 
     #[test]
     fn the_idle_look_picker_names_each_themes_own_looks() {
         for theme in [Theme::Classic, Theme::Glass] {
-            assert_eq!(idle_names(theme), ["Clock", "Eyes", "Minimal", "Hidden"], "{theme:?}");
+            assert_eq!(idle_names(theme, Locale::En), ["Clock", "Eyes", "Minimal", "Hidden"], "{theme:?}");
+            assert_eq!(idle_names(theme, Locale::ZhCn), ["时钟", "眼睛", "极简", "隐藏"], "{theme:?}");
         }
         // Diorama rests as its picture, with the time or alone: no eyes.
-        assert_eq!(idle_names(Theme::Diorama), ["Clock", "Minimal", "Hidden"]);
+        assert_eq!(idle_names(Theme::Diorama, Locale::En), ["Clock", "Minimal", "Hidden"]);
+        assert_eq!(idle_names(Theme::Diorama, Locale::ZhCn), ["时钟", "极简", "隐藏"]);
         // In his theme the eyes are Oyen's own, and the status bar is Pill's.
-        assert_eq!(idle_names(Theme::Oyen), ["Clock", "Oyen", "Minimal", "Hidden"]);
-        assert_eq!(idle_names(Theme::Pill), ["Clock", "Eyes", "Minimal", "Hidden", "Status"]);
+        assert_eq!(idle_names(Theme::Oyen, Locale::En), ["Clock", "Oyen", "Minimal", "Hidden"]);
+        assert_eq!(idle_names(Theme::Oyen, Locale::ZhCn), ["时钟", "Oyen", "极简", "隐藏"]);
+        assert_eq!(idle_names(Theme::Pill, Locale::En), ["Clock", "Eyes", "Minimal", "Hidden", "Status"]);
+        assert_eq!(idle_names(Theme::Pill, Locale::ZhCn), ["时钟", "眼睛", "极简", "隐藏", "状态栏"]);
         // A name for every look a theme offers, one choice each.
-        for (theme, _) in THEMES {
-            assert_eq!(idle_names(theme).len(), status::looks(theme).len(), "{theme:?}");
+        for theme in THEMES {
+            assert_eq!(idle_names(theme, Locale::En).len(), status::looks(theme).len(), "{theme:?}");
+            assert_eq!(idle_names(theme, Locale::ZhCn).len(), status::looks(theme).len(), "{theme:?}");
         }
+        assert_eq!(Switch::Autostart.label(Locale::En), "Start at login");
+        assert_eq!(Switch::Autostart.label(Locale::ZhCn), "登录时启动");
+        assert_eq!(fullscreen_names(Locale::En), ["Hide", "Stay on top"]);
+        assert_eq!(fullscreen_names(Locale::ZhCn), ["隐藏", "保持置顶"]);
     }
 }

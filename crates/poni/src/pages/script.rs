@@ -23,6 +23,7 @@ use crate::pages::media::{follow, settle, step_dt};
 use crate::state::AppState;
 use crate::ui::{wid, KeyInput, PillStyle, Ui, PILL_GAP, PILL_REGULAR};
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 use poni_core::script::{self as model, Line, Reader, MAX_WPM, MIN_WPM, WPM_STEP};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -164,7 +165,7 @@ pub fn take_drop(st: &mut AppState, paths: &[String]) -> bool {
     let read = std::fs::metadata(path).ok().filter(|m| m.len() <= model::MAX_FILE_BYTES).and_then(|_| std::fs::read(path).ok());
     match read.as_deref().and_then(model::decode) {
         Some(text) => set_text(st, text),
-        None => note(st, "No text in that file"),
+        None => note(st, tr(st.locale(), "No text in that file", "该文件中没有文本内容")),
     }
     true
 }
@@ -180,15 +181,22 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         draw_reading(ui, st, area, &mut cache);
     }
     if st.drag_hover {
-        draw_drop_hint(ui, area);
+        draw_drop_hint(ui, st.locale(), area);
     }
     put_cache(cache);
 }
 
 fn draw_empty(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let locale = st.locale();
     let top = Rect::new(area.x, area.y, area.w, area.h - 52.0);
-    super::empty_state(ui, top, Icon::Script, "Paste a script to read", "Copy it anywhere, then press Paste. Or drop a .txt file here.");
-    let label = "Paste";
+    super::empty_state(
+        ui,
+        top,
+        Icon::Script,
+        tr(locale, "Paste a script to read", "粘贴文稿即可开始提词"),
+        tr(locale, "Copy it anywhere, then press Paste. Or drop a .txt file here.", "在任意处复制文本后点击粘贴，或将 .txt 文件拖放到此处。"),
+    );
+    let label = tr(locale, "Paste", "粘贴");
     let w = ui.pill_width(label, true, false);
     let r = Rect::new(area.center().x - w / 2.0, top.bottom() - 6.0, w, PILL_REGULAR);
     if ui.pill(wid("script.paste.empty"), r, label, Some(Icon::Clipboard), PillStyle::Primary(st.accent)).clicked {
@@ -310,21 +318,33 @@ fn set_pace(st: &mut AppState, lines: &[Line], wpm: u32) {
     }
 }
 
+fn read_button_label(playing: bool, done: bool, active: bool, locale: Locale) -> (&'static str, Icon) {
+    if playing {
+        (tr(locale, "Pause", "暂停"), Icon::Pause)
+    } else if done {
+        (tr(locale, "Read again", "重新朗读"), Icon::Reset)
+    } else if active {
+        (tr(locale, "Resume", "继续"), Icon::Play)
+    } else {
+        (tr(locale, "Read", "开始"), Icon::Play)
+    }
+}
+
+fn pace_label(wpm: u32, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{wpm} wpm"),
+        Locale::ZhCn => format!("{wpm} 词/分"),
+    }
+}
+
 /// Read/Pause, back to the start, the pace, then what's going on; Record
 /// (with the recorder installed), Paste and Clear on the right.
 fn draw_bar(ui: &mut Ui, st: &mut AppState, area: Rect, y: f32, lines: &[Line], focused: bool) {
+    let locale = st.locale();
     let now = ui.now;
     let wpm = st.store.script.pace();
     let r = &st.script;
-    let (label, icon) = if r.playing() {
-        ("Pause", Icon::Pause)
-    } else if r.done {
-        ("Read again", Icon::Reset)
-    } else if r.active {
-        ("Resume", Icon::Play)
-    } else {
-        ("Read", Icon::Play)
-    };
+    let (label, icon) = read_button_label(r.playing(), r.done, r.active, locale);
     let w = ui.pill_width(label, true, false).max(READ_MIN_W);
     let read_r = Rect::new(area.x, y, w, PILL_REGULAR);
     if ui.pill(wid("script.read"), read_r, label, Some(icon), PillStyle::Primary(st.accent)).clicked {
@@ -347,7 +367,7 @@ fn draw_bar(ui: &mut Ui, st: &mut AppState, area: Rect, y: f32, lines: &[Line], 
         set_pace(st, lines, wpm.saturating_sub(WPM_STEP));
     }
     x += ICON_BTN;
-    let pace = format!("{wpm} wpm");
+    let pace = pace_label(wpm, locale);
     ui.c.text(&pace, Rect::new(x, y, PACE_LABEL_W, PILL_REGULAR), &TextStyle::body().weight(Weight::Semibold).tabular().center());
     x += PACE_LABEL_W;
     if ui.icon_button(wid("script.faster"), btn(x), Icon::Plus, palette::TEXT_DIM, 14.0).clicked {
@@ -360,7 +380,7 @@ fn draw_bar(ui: &mut Ui, st: &mut AppState, area: Rect, y: f32, lines: &[Line], 
     if ui.icon_button(wid("script.clear"), clear_r, Icon::Trash, palette::TEXT_DIM, 14.0).clicked {
         set_text(st, String::new());
     }
-    let paste = "Paste";
+    let paste = tr(locale, "Paste", "粘贴");
     let pw = ui.pill_width(paste, true, false);
     let paste_r = Rect::new(clear_r.x - PILL_GAP - pw, y, pw, PILL_REGULAR);
     if ui.pill(wid("script.paste"), paste_r, paste, Some(Icon::Clipboard), PillStyle::Utility).clicked {
@@ -375,11 +395,11 @@ fn draw_bar(ui: &mut Ui, st: &mut AppState, area: Rect, y: f32, lines: &[Line], 
         ui.c.icon(Icon::Circle, Rect::from_center(record_r.center(), RECORD_ICON, RECORD_ICON), palette::TEXT_DIM);
         if resp.clicked {
             st.cmd(Command::RecordScreen);
-            note(st, "Opening the recorder");
+            note(st, tr(locale, "Opening the recorder", "正在打开录屏工具"));
         }
         // The island has no tooltips: the status line says what the dot does.
         if resp.hovered {
-            hint = Some("Record this screen");
+            hint = Some(tr(locale, "Record this screen", "录制当前屏幕"));
         }
         right = record_r.x;
     }
@@ -403,19 +423,34 @@ fn draw_bar(ui: &mut Ui, st: &mut AppState, area: Rect, y: f32, lines: &[Line], 
 /// that doesn't fit in `room` (Record takes some of it).
 #[allow(clippy::too_many_arguments)]
 fn status_line(ui: &mut Ui, st: &AppState, now: f64, lines: &[Line], wpm: u32, focused: bool, room: f32, style: &TextStyle) -> String {
+    let locale = st.locale();
     if let Some(text) = live_note(ui, st) {
         return text.into();
     }
     if focused {
-        return "Space pauses · ↑↓ pace".into();
+        return tr(locale, "Space pauses \u{b7} \u{2191}\u{2193} pace", "空格暂停 \u{b7} \u{2191}\u{2193} 调速").into();
     }
     if st.script.playing() {
         let left = st.script.remaining(now, lines, wpm);
-        return if left < 60.0 { "Under a minute left".into() } else { format!("About {} min left", (left / 60.0).round() as u32) };
+        return if left < 60.0 {
+            tr(locale, "Under a minute left", "剩余不足 1 分钟").into()
+        } else {
+            let mins = (left / 60.0).round() as u32;
+            match locale {
+                Locale::En => format!("About {mins} min left"),
+                Locale::ZhCn => format!("约剩 {mins} 分钟"),
+            }
+        };
     }
     let (full, short) = match st.script_hidden {
-        Some(true) => ("Hidden from screen shares", "Hidden from shares"),
-        _ => ("Shows in full-screen shares", "Shows in shares"),
+        Some(true) => (
+            tr(locale, "Hidden from screen shares", "屏幕共享时自动隐藏"),
+            tr(locale, "Hidden from shares", "共享时隐藏"),
+        ),
+        _ => (
+            tr(locale, "Shows in full-screen shares", "全屏共享时可见"),
+            tr(locale, "Shows in shares", "共享时可见"),
+        ),
     };
     if ui.c.measure(full, style, f32::MAX).0 <= room { full } else { short }.into()
 }
@@ -427,16 +462,31 @@ fn live_note(ui: &Ui, st: &AppState) -> Option<&'static str> {
     (ui.now < until).then_some(text)
 }
 
-fn draw_drop_hint(ui: &mut Ui, area: Rect) {
+fn draw_drop_hint(ui: &mut Ui, locale: Locale, area: Rect) {
     let r = area.inset(2.0, 2.0);
     ui.c.fill_rrect(r, 12.0, Color::rgba(0.0, 0.0, 0.0, 0.72));
     ui.c.stroke_rrect(r, 12.0, Color::white(0.35), 1.5);
     let c = r.center();
     ui.c.icon(Icon::File, Rect::from_center(Point::new(c.x, c.y - 14.0), 24.0, 24.0), Color::white(0.8));
-    ui.c.text("Drop a .txt file to read it", Rect::new(r.x, c.y + 6.0, r.w, 20.0), &TextStyle::headline().center());
+    ui.c.text(tr(locale, "Drop a .txt file to read it", "松开以载入 .txt 文稿"), Rect::new(r.x, c.y + 6.0, r.w, 20.0), &TextStyle::headline().center());
 }
 
 fn smoothstep(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bilingual_script_reader_controls() {
+        assert_eq!(read_button_label(false, false, false, Locale::En).0, "Read");
+        assert_eq!(read_button_label(false, false, false, Locale::ZhCn).0, "开始");
+        assert_eq!(read_button_label(true, false, true, Locale::ZhCn).0, "暂停");
+        assert_eq!(read_button_label(false, true, false, Locale::ZhCn).0, "重新朗读");
+        assert_eq!(pace_label(140, Locale::En), "140 wpm");
+        assert_eq!(pace_label(140, Locale::ZhCn), "140 词/分");
+    }
 }

@@ -33,9 +33,10 @@ use crate::icons::Icon;
 use crate::pages::media::{self as classic, Anim, Frame, LyricsCtx};
 use crate::state::AppState;
 use crate::ui::{wid, Ui, WidgetId};
+use poni_core::addons;
 use poni_core::datetime::fmt_duration;
 use poni_core::geom::{lerp, palette, Color, Point, Rect};
-use poni_core::addons;
+use poni_core::i18n::{tr, Locale};
 use poni_core::nowplaying::lyrics_lead_s;
 use poni_core::svgpath::Seg;
 
@@ -137,7 +138,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) -> bool {
     if st.media.is_some() {
         draw_session(ui, st, area, &mut a, &fr);
     } else {
-        draw_empty(ui, area);
+        draw_empty(ui, st.locale(), area);
     }
     classic::put_anim(a);
     true
@@ -162,6 +163,7 @@ fn columns(w: f32, lyrics_on: bool, scale: f32) -> Columns {
 }
 
 fn draw_session(ui: &mut Ui, st: &mut AppState, area: Rect, a: &mut Anim, fr: &Frame) {
+    let locale = st.locale();
     let now = st.now;
     let accent = eq_color(st.media_accent(), ui.c.look().light);
     let lyrics_on = st.settings.lyrics;
@@ -203,11 +205,11 @@ fn draw_session(ui: &mut Ui, st: &mut AppState, area: Rect, a: &mut Anim, fr: &F
     // short of the equalizer.
     let tx = snap(x0 + ART + GAP_ART);
     let tw = (block.right() - eq_width() - GAP_EQ - tx).max(0.0);
-    let source = source_label(&m.app_name, playing);
+    let source = source_label(&m.app_name, playing, locale);
     let source_st = TextStyle::caption().weight(Weight::Semibold).color(palette::TEXT_FAINT);
     tracked(ui, &source, row(tx, tw, y0 + SOURCE_CAP, source_st.size), &source_st);
     let title = match m.title.trim() {
-        "" => "Unknown title",
+        "" => tr(locale, "Unknown title", "未知曲目"),
         t => t,
     };
     let artist = match m.artist.trim() {
@@ -272,8 +274,8 @@ fn draw_session(ui: &mut Ui, st: &mut AppState, area: Rect, a: &mut Anim, fr: &F
     let mut get_ja_readings = false;
     if let Some(lyr_w) = cols.lyrics_w {
         let col = Rect::new(snap(x0 + area.w - lyr_w), y0, lyr_w, H_SESSION);
-        let offer = if pronounce && st.lyrics.wants_ja_readings { addons::ja_offer(st.addon(addons::JAPANESE_READINGS.id)) } else { None };
-        let ctx = LyricsCtx { now, pos: lyric_pos, live: playing && has_dur, can_seek: m.can_seek, scale, track_key: &m.track_key, pronounce, offer };
+        let offer = if pronounce && st.lyrics.wants_ja_readings { addons::ja_offer_for(st.addon(addons::JAPANESE_READINGS.id), locale) } else { None };
+        let ctx = LyricsCtx { now, pos: lyric_pos, live: playing && has_dur, can_seek: m.can_seek, scale, track_key: &m.track_key, pronounce, offer, locale };
         let out = classic::draw_lyrics(ui, &st.lyrics, &mut st.ui, col, a, fr, &ctx, &mut acts);
         anim |= out.animating;
         synced_shown = out.synced;
@@ -317,12 +319,13 @@ fn draw_session(ui: &mut Ui, st: &mut AppState, area: Rect, a: &mut Anim, fr: &F
 
 /// The player's name in capitals ("SPOTIFY"), with "PAUSED" while it is, as
 /// Classic's player line says it.
-fn source_label(app_name: &str, playing: bool) -> String {
+fn source_label(app_name: &str, playing: bool, locale: Locale) -> String {
     let app = app_name.trim().to_uppercase();
+    let paused = tr(locale, "PAUSED", "已暂停");
     match (app.is_empty(), playing) {
         (false, true) => app,
-        (false, false) => format!("{app} \u{b7} PAUSED"),
-        (true, false) => "PAUSED".to_string(),
+        (false, false) => format!("{app} \u{b7} {paused}"),
+        (true, false) => paused.to_string(),
         (true, true) => String::new(),
     }
 }
@@ -356,16 +359,20 @@ fn tracked(ui: &mut Ui, s: &str, r: Rect, st: &TextStyle) {
 
 /// Nothing playing: the card keeps the player's first row, a blank tile with
 /// the note and what to do, and nothing that would pretend to control.
-fn draw_empty(ui: &mut Ui, area: Rect) {
+fn draw_empty(ui: &mut Ui, locale: Locale, area: Rect) {
     let scale = ui.c.scale().max(0.5);
     let (x0, y0) = (classic::snap(area.x, scale), classic::snap(area.y, scale));
     tile(ui, Rect::new(x0, y0, ART, ART), ART_RADIUS, 1.0);
     let tx = classic::snap(x0 + ART + GAP_ART, scale);
     let tw = (area.right() - tx).max(0.0);
     let title = TextStyle::value();
-    ui.c.text("Nothing playing", row(tx, tw, y0 + EMPTY_TITLE_CAP, title.size), &title);
+    ui.c.text(tr(locale, "Nothing playing", "暂无播放"), row(tx, tw, y0 + EMPTY_TITLE_CAP, title.size), &title);
     let hint = TextStyle::body().color(palette::TEXT_DIM);
-    ui.c.text("Play music in Spotify, a browser or any media app", row(tx, tw, y0 + EMPTY_HINT_CAP, hint.size), &hint);
+    ui.c.text(
+        tr(locale, "Play music in Spotify, a browser or any media app", "在 Spotify、浏览器或任意媒体应用中播放音乐"),
+        row(tx, tw, y0 + EMPTY_HINT_CAP, hint.size),
+        &hint,
+    );
 }
 
 /// A one-line, vertically centred text box whose capitals start at `cap_top`.
@@ -594,10 +601,12 @@ mod tests {
 
     #[test]
     fn the_player_name_reads_in_capitals() {
-        assert_eq!(source_label("Spotify", true), "SPOTIFY");
-        assert_eq!(source_label(" Apple Music ", false), "APPLE MUSIC \u{b7} PAUSED");
-        assert_eq!(source_label("", false), "PAUSED");
-        assert_eq!(source_label("", true), "");
+        assert_eq!(source_label("Spotify", true, Locale::En), "SPOTIFY");
+        assert_eq!(source_label(" Apple Music ", false, Locale::En), "APPLE MUSIC \u{b7} PAUSED");
+        assert_eq!(source_label("", false, Locale::En), "PAUSED");
+        assert_eq!(source_label("", true, Locale::En), "");
+        assert_eq!(source_label("Spotify", false, Locale::ZhCn), "SPOTIFY \u{b7} 已暂停");
+        assert_eq!(source_label("", false, Locale::ZhCn), "已暂停");
     }
 
     #[test]

@@ -29,6 +29,7 @@ use crate::state::{AppState, FpsAccess};
 use crate::ui::{wid, wid_n, PillStyle, Ui, PILL_SMALL};
 use poni_core::frames::{fmt_fps, fmt_frame_ms};
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 use poni_core::power::{fmt_w, watts_ceiling, PowerReading, REST_W};
 use poni_core::svgpath::Seg;
 use poni_core::sysmon::{
@@ -70,8 +71,35 @@ const APP_ICON: f32 = 16.0;
 const PLACEHOLDER: &str = "–";
 /// Built for macOS.
 const MAC: bool = true;
-/// What the page says of a module the system gives no reading for.
-const UNREPORTED: &str = "macOS doesn't report this on this Mac";
+
+fn unreported(locale: Locale) -> &'static str {
+    tr(locale, "macOS doesn't report this on this Mac", "此 Mac 上的 macOS 未提供该项数据")
+}
+
+fn reading_text(locale: Locale) -> &'static str {
+    tr(locale, "Reading…", "读取中…")
+}
+
+fn module_title(m: Module, locale: Locale) -> &'static str {
+    match m {
+        Module::Cpu => "CPU",
+        Module::Gpu => "GPU",
+        Module::Memory => tr(locale, "Memory", "内存"),
+        Module::Drives => tr(locale, "Drives", "磁盘"),
+        Module::Network => tr(locale, "Network", "网络"),
+        Module::Power => tr(locale, "Power", "功耗"),
+        Module::Battery => tr(locale, "Battery", "电池"),
+        Module::Games => tr(locale, "Games", "游戏"),
+    }
+}
+
+fn pressure_label(p: f32, locale: Locale) -> &'static str {
+    match pressure_word(p) {
+        "Normal" => tr(locale, "Normal", "正常"),
+        "Warning" => tr(locale, "Warning", "偏高"),
+        _ => tr(locale, "Critical", "紧缺"),
+    }
+}
 
 // Stats' colours: Windows' own time red, apps blue; performance cores indigo,
 // efficiency cores teal; reads and downloads blue, writes and uploads red.
@@ -144,8 +172,9 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         draw_games(ui, st, &Cols::new(body));
         return;
     }
+    let locale = st.locale();
     let Some(r) = st.system.latest.clone() else {
-        ui.c.text("Reading…", body, &TextStyle::footnote().color(palette::TEXT_FAINT).center());
+        ui.c.text(reading_text(locale), body, &TextStyle::footnote().color(palette::TEXT_FAINT).center());
         return;
     };
     let h = st.system.history.clone();
@@ -155,20 +184,20 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         Module::Gpu => r.gpu.as_ref().map(|g| draw_gpu(ui, st, g, &h, &cols)),
         Module::Memory => r.memory.as_ref().map(|m| draw_memory(ui, st, m, &r, &h, &cols)),
         Module::Drives => (!r.drives.is_empty() || r.disk.is_some()).then(|| draw_drives(ui, st, &r, &h, &cols)),
-        Module::Network => r.network.as_ref().map(|n| draw_network(ui, n, &h, &cols)),
-        Module::Battery => r.battery.as_ref().map(|b| draw_battery(ui, b, &cols)),
+        Module::Network => r.network.as_ref().map(|n| draw_network(ui, locale, n, &h, &cols)),
+        Module::Battery => r.battery.as_ref().map(|b| draw_battery(ui, locale, b, &cols)),
         Module::Power => {
             match &r.power {
                 Some(p) => draw_power(ui, st, p, &r, &h, &cols),
                 // The page's first reading is the kept minute's: the power comes with the next.
-                None => ui.c.text("Reading…", body, &TextStyle::footnote().color(palette::TEXT_FAINT).center()),
+                None => ui.c.text(reading_text(locale), body, &TextStyle::footnote().color(palette::TEXT_FAINT).center()),
             }
             Some(())
         }
         Module::Games => None,
     };
     if shown.is_none() {
-        ui.c.text(UNREPORTED, body, &TextStyle::footnote().color(palette::TEXT_FAINT).center());
+        ui.c.text(unreported(locale), body, &TextStyle::footnote().color(palette::TEXT_FAINT).center());
     }
 }
 
@@ -219,13 +248,13 @@ fn widest_value(m: Module) -> &'static str {
 /// Each chip's width: all the same when every chip's title and widest value
 /// fit that way (six chips at the default width), else each gets what its
 /// own needs and an even share of the rest.
-fn chip_widths(ui: &mut Ui, mods: &[Module], avail: f32) -> Vec<f32> {
+fn chip_widths(ui: &mut Ui, mods: &[Module], avail: f32, locale: Locale) -> Vec<f32> {
     let n = mods.len().max(1) as f32;
     let even = (avail / n).max(0.0);
     let title = TextStyle::caption().weight(Weight::Semibold);
     let value = TextStyle::body().weight(Weight::Semibold).tabular();
     let needs: Vec<f32> =
-        mods.iter().map(|&m| ui.c.measure(m.title(), &title, 400.0).0.max(ui.c.measure(widest_value(m), &value, 400.0).0) + 22.0).collect();
+        mods.iter().map(|&m| ui.c.measure(module_title(m, locale), &title, 400.0).0.max(ui.c.measure(widest_value(m), &value, 400.0).0) + 22.0).collect();
     let total: f32 = needs.iter().sum();
     if needs.iter().all(|w| *w <= even) || total <= 0.0 {
         return vec![even; mods.len()];
@@ -238,8 +267,9 @@ fn chip_widths(ui: &mut Ui, mods: &[Module], avail: f32) -> Vec<f32> {
 }
 
 fn draw_strip(ui: &mut Ui, st: &mut AppState, mods: &[Module], module: Module, r: Rect) {
+    let locale = st.locale();
     let n = mods.len().max(1) as f32;
-    let widths = chip_widths(ui, mods, (r.w - CHIP_GAP * (n - 1.0)).max(0.0));
+    let widths = chip_widths(ui, mods, (r.w - CHIP_GAP * (n - 1.0)).max(0.0), locale);
     let accent = st.accent;
     let mut x = r.x;
     for (i, (&m, &w)) in mods.iter().zip(&widths).enumerate() {
@@ -274,17 +304,18 @@ fn draw_strip(ui: &mut Ui, st: &mut AppState, mods: &[Module], module: Module, r
             None => {}
         }
         let ink = if selected { palette::TEXT } else { palette::TEXT_DIM };
-        ui.c.text(m.title(), Rect::new(chip.x + 10.0, chip.y + 4.0, chip.w - 20.0, 14.0), &TextStyle::caption().weight(Weight::Semibold).color(ink));
+        ui.c.text(module_title(m, locale), Rect::new(chip.x + 10.0, chip.y + 4.0, chip.w - 20.0, 14.0), &TextStyle::caption().weight(Weight::Semibold).color(ink));
         ui.c.text(&value, Rect::new(chip.x + 10.0, chip.y + 17.0, chip.w - 20.0, 18.0), &TextStyle::body().weight(Weight::Semibold).tabular());
     }
 }
 
 fn chip_value(st: &AppState, m: Module) -> (String, Option<Spark>) {
+    let locale = st.locale();
     if m == Module::Games {
         return match (st.settings.game_stats, st.game.active, st.game.rate) {
-            (false, ..) => ("Off".into(), None),
+            (false, ..) => (tr(locale, "Off", "关").into(), None),
             (true, true, Some(r)) => (format!("{} fps", fmt_fps(r.fps)), Some(Spark::Fps(st.game.history.clone()))),
-            (true, ..) => ("On".into(), None),
+            (true, ..) => (tr(locale, "On", "开").into(), None),
         };
     }
     let Some(r) = &st.system.latest else { return (PLACEHOLDER.into(), None) };
@@ -298,7 +329,7 @@ fn chip_value(st: &AppState, m: Module) -> (String, Option<Spark>) {
             if n.online {
                 (fmt_rate(n.down_bps), Some(Spark::Rate(sum(&h.net_down, &h.net_up))))
             } else {
-                ("Offline".into(), None)
+                (tr(locale, "Offline", "离线").into(), None)
             }
         }),
         Module::Battery => r.battery.as_ref().map(|b| (format!("{}%", b.percent.min(100)), Some(Spark::Level(f32::from(b.percent.min(100)) / 100.0, battery_color(b))))),
@@ -320,12 +351,13 @@ fn sum(a: &Series, b: &Series) -> Series {
 // ------------------------------------------------------------------ CPU
 
 fn draw_cpu(ui: &mut Ui, st: &mut AppState, c: &CpuReading, r: &Reading, h: &History, cols: &Cols) {
+    let locale = st.locale();
     let accent = st.accent;
     // Dashboard: temperature (or package power), the load split, the speed.
     let left = match (c.temp_c, c.power_w) {
-        (Some(t), _) => temperature(t),
-        (None, Some(w)) => Gauge { frac: Some(w / 125.0), value: format!("{w:.0} W"), label: "Power", color: palette::ORANGE },
-        (None, None) => Gauge::unknown("Temperature"),
+        (Some(t), _) => temperature(t, locale),
+        (None, Some(w)) => Gauge { frac: Some(w / 125.0), value: format!("{w:.0} W"), label: tr(locale, "Power", "功耗"), color: palette::ORANGE },
+        (None, None) => Gauge::unknown(tr(locale, "Temperature", "温度")),
     };
     // The speed against one and a half times the base speed (where turbo usually tops out).
     let right = match c.mhz {
@@ -336,24 +368,24 @@ fn draw_cpu(ui: &mut Ui, st: &mut AppState, c: &CpuReading, r: &Reading, h: &His
     let (dash, rest) = cols.dash.split_top(DASH_H);
     dashboard(ui, dash, &left, &ring, &right);
     let mut rows = vec![
-        Row::dot(SYSTEM_C, "System", fmt_pct(c.kernel)),
-        Row::dot(USER_C, "User", fmt_pct(c.user)),
-        Row::dot(REST_C, "Idle", fmt_pct(1.0 - c.load)),
+        Row::dot(SYSTEM_C, tr(locale, "System", "系统"), fmt_pct(c.kernel)),
+        Row::dot(USER_C, tr(locale, "User", "用户"), fmt_pct(c.user)),
+        Row::dot(REST_C, tr(locale, "Idle", "空闲"), fmt_pct(1.0 - c.load)),
     ];
     match (c.kind_load(CoreKind::Efficiency), c.kind_load(CoreKind::Performance)) {
         (Some(e), Some(p)) if c.hybrid().is_some() => {
-            rows.push(Row::dot(E_CORE_C, "Efficiency cores", fmt_pct(e)));
-            rows.push(Row::dot(P_CORE_C, "Performance cores", fmt_pct(p)));
+            rows.push(Row::dot(E_CORE_C, tr(locale, "Efficiency cores", "能效核心"), fmt_pct(e)));
+            rows.push(Row::dot(P_CORE_C, tr(locale, "Performance cores", "性能核心"), fmt_pct(p)));
         }
         _ => {
-            rows.push(Row::plain("Threads", c.logical.to_string()));
-            rows.push(Row::plain("Uptime", fmt_uptime(c.uptime_s)));
+            rows.push(Row::plain(tr(locale, "Threads", "线程"), c.logical.to_string()));
+            rows.push(Row::plain(tr(locale, "Uptime", "运行时间"), fmt_uptime(c.uptime_s)));
         }
     }
-    details(ui, rest, "DETAILS", &rows);
+    details(ui, rest, tr(locale, "DETAILS", "详情"), &rows);
 
     // Usage history, and each core's load under it.
-    let (chart, sub) = history_column(ui, cols.mid, "USAGE HISTORY", "PER CORE");
+    let (chart, sub) = history_column(ui, cols.mid, tr(locale, "USAGE HISTORY", "使用历史"), tr(locale, "PER CORE", "各核心负载"));
     chart_box(ui, chart);
     plot(ui, &h.cpu, 1.0, accent, chart.inset(1.0, 1.0), Fill::Gradient);
     let kind_c = |k: CoreKind| match k {
@@ -364,7 +396,7 @@ fn draw_cpu(ui: &mut Ui, st: &mut AppState, c: &CpuReading, r: &Reading, h: &His
     let bars: Vec<(f32, Color)> = c.cores.iter().map(|k| (k.load, kind_c(k.kind))).collect();
     if bars.is_empty() {
         ui.c.fill_rrect(sub, BOX_R, BOX_C);
-        ui.c.text("Not reported", sub, &TextStyle::caption().color(palette::TEXT_FAINT).center());
+        ui.c.text(tr(locale, "Not reported", "未报告"), sub, &TextStyle::caption().color(palette::TEXT_FAINT).center());
     } else {
         bar_chart(ui, sub, &bars);
     }
@@ -375,66 +407,83 @@ fn draw_cpu(ui: &mut Ui, st: &mut AppState, c: &CpuReading, r: &Reading, h: &His
 // ------------------------------------------------------------------ GPU
 
 fn draw_gpu(ui: &mut Ui, st: &mut AppState, g: &GpuReading, h: &History, cols: &Cols) {
+    let locale = st.locale();
     let accent = st.accent;
     let mem_frac = (g.mem_total > 0).then(|| g.mem_used as f32 / g.mem_total as f32);
     let left = match (g.temp_c, g.mhz) {
-        (Some(t), _) => temperature(t),
+        (Some(t), _) => temperature(t, locale),
         (None, Some(mhz)) => Gauge { frac: None, value: ghz(mhz), label: "GHz", color: accent },
-        (None, None) => Gauge::unknown("Temperature"),
+        (None, None) => Gauge::unknown(tr(locale, "Temperature", "温度")),
     };
+    let mem_label = tr(locale, "Memory", "显存");
     let right = match mem_frac {
-        Some(f) => Gauge { frac: Some(f), value: fmt_pct(f), label: "Memory", color: palette::PURPLE },
-        None => Gauge::unknown("Memory"),
+        Some(f) => Gauge { frac: Some(f), value: fmt_pct(f), label: mem_label, color: palette::PURPLE },
+        None => Gauge::unknown(mem_label),
     };
     let ring = Ring { parts: vec![(g.util, accent)], value: fmt_pct(g.util) };
     let (dash, rest) = cols.dash.split_top(DASH_H);
     dashboard(ui, dash, &left, &ring, &right);
-    let memory = Row::plain(if g.integrated { "Shared memory" } else { "Memory" }, format!("{} / {}", fmt_bytes(g.mem_used), fmt_bytes(g.mem_total)));
+    let memory = Row::plain(
+        if g.integrated { tr(locale, "Shared memory", "共享内存") } else { mem_label },
+        format!("{} / {}", fmt_bytes(g.mem_used), fmt_bytes(g.mem_total)),
+    );
     // Apple's GPUs report their renderer (pixels) and tiler (geometry), as Stats shows them.
+    let renderer = tr(locale, "Renderer", "渲染器");
+    let tiler = tr(locale, "Tiler", "图块器");
     let rows = if MAC {
-        vec![Row::dot(ENGINE_3D_C, "Renderer", fmt_pct(g.engine_3d)), Row::dot(TILER_C, "Tiler", fmt_pct(g.tiler)), memory]
+        vec![Row::dot(ENGINE_3D_C, renderer, fmt_pct(g.engine_3d)), Row::dot(TILER_C, tiler, fmt_pct(g.tiler)), memory]
     } else {
         vec![
             Row::dot(ENGINE_3D_C, "3D", fmt_pct(g.engine_3d)),
-            Row::dot(COPY_C, "Copy", fmt_pct(g.copy)),
-            Row::dot(DECODE_C, "Video decode", fmt_pct(g.video_decode)),
-            Row::dot(ENCODE_C, "Video encode", fmt_pct(g.video_encode)),
+            Row::dot(COPY_C, tr(locale, "Copy", "复制"), fmt_pct(g.copy)),
+            Row::dot(DECODE_C, tr(locale, "Video decode", "视频解码"), fmt_pct(g.video_decode)),
+            Row::dot(ENCODE_C, tr(locale, "Video encode", "视频编码"), fmt_pct(g.video_encode)),
             memory,
         ]
     };
-    details(ui, rest, "ENGINES", &rows);
+    let engines_title = tr(locale, "ENGINES", "引擎");
+    details(ui, rest, engines_title, &rows);
 
-    let (chart, sub) = history_column(ui, cols.mid, "USAGE HISTORY", "ENGINES");
+    let (chart, sub) = history_column(ui, cols.mid, tr(locale, "USAGE HISTORY", "使用历史"), engines_title);
     chart_box(ui, chart);
     plot(ui, &h.gpu, 1.0, accent, chart.inset(1.0, 1.0), Fill::Gradient);
     if MAC {
-        labelled_bars(ui, sub, &[(g.engine_3d, ENGINE_3D_C, "Renderer"), (g.tiler, TILER_C, "Tiler")]);
+        labelled_bars(ui, sub, &[(g.engine_3d, ENGINE_3D_C, renderer), (g.tiler, TILER_C, tiler)]);
     } else {
-        labelled_bars(ui, sub, &[(g.engine_3d, ENGINE_3D_C, "3D"), (g.copy, COPY_C, "Copy"), (g.video_decode, DECODE_C, "Decode"), (g.video_encode, ENCODE_C, "Encode")]);
+        labelled_bars(
+            ui,
+            sub,
+            &[
+                (g.engine_3d, ENGINE_3D_C, "3D"),
+                (g.copy, COPY_C, tr(locale, "Copy", "复制")),
+                (g.video_decode, DECODE_C, tr(locale, "Decode", "解码")),
+                (g.video_encode, ENCODE_C, tr(locale, "Encode", "编码")),
+            ],
+        );
     }
 
     // The card itself.
     let (head, rest) = cols.top.split_top(SEP_H);
-    separator(ui, head, "ADAPTER");
+    separator(ui, head, tr(locale, "ADAPTER", "显卡"));
     let name_st = TextStyle::footnote().weight(Weight::Semibold).wrap().top().line_spacing(1.25);
     let (name_r, rest) = rest.split_top(36.0);
     ui.c.text(&g.name, name_r.inset(0.0, 2.0), &name_st);
-    let built_in = if MAC { "Built into the chip" } else { "Built into the CPU" };
-    let mut rows = vec![Row::plain("Type", if g.integrated { built_in.into() } else { "Dedicated".into() })];
+    let built_in = if MAC { tr(locale, "Built into the chip", "芯片集成") } else { tr(locale, "Built into the CPU", "CPU 集成") };
+    let mut rows = vec![Row::plain(tr(locale, "Type", "类型"), if g.integrated { built_in.into() } else { tr(locale, "Dedicated", "独立显卡").into() })];
     if let Some(w) = g.power_w {
-        rows.push(Row::plain("Power", fmt_w(w)));
+        rows.push(Row::plain(tr(locale, "Power", "功耗"), fmt_w(w)));
     }
     if let Some(rpm) = g.fan_rpm {
-        rows.push(Row::plain("Fan", format!("{rpm} RPM")));
+        rows.push(Row::plain(tr(locale, "Fan", "风扇"), format!("{rpm} RPM")));
     }
     if let Some(mhz) = g.mhz {
-        rows.push(Row::plain("Clock", format!("{mhz} MHz")));
+        rows.push(Row::plain(tr(locale, "Clock", "频率"), format!("{mhz} MHz")));
     }
     if let Some(t) = g.temp_c {
-        rows.push(Row::plain("Temperature", format!("{t:.0}°C")));
+        rows.push(Row::plain(tr(locale, "Temperature", "温度"), format!("{t:.0}°C")));
     }
     if g.temp_c.is_none() && g.fan_rpm.is_none() {
-        rows.push(Row::plain("Sensors", "Not reported".into()));
+        rows.push(Row::plain(tr(locale, "Sensors", "传感器"), tr(locale, "Not reported", "未报告").into()));
     }
     for (row, rect) in rows.iter().zip(stack(rest, DETAIL_H)) {
         row.draw(ui, rect);
@@ -444,19 +493,20 @@ fn draw_gpu(ui: &mut Ui, st: &mut AppState, g: &GpuReading, h: &History, cols: &
 // ------------------------------------------------------------------ memory
 
 fn draw_memory(ui: &mut Ui, st: &mut AppState, m: &MemoryReading, r: &Reading, h: &History, cols: &Cols) {
+    let locale = st.locale();
     let accent = st.accent;
     let parts = m.parts();
     let share = |p: MemPart| parts.iter().find(|(k, _)| *k == p).map_or(0, |(_, v)| *v);
     let frac = |b: u64| if m.total == 0 { 0.0 } else { b as f32 / m.total as f32 };
     let pressure = m.pressure();
     // macOS swaps to files it adds as it needs them: none yet is 0 MB, never off.
-    let page_label = if MAC { "Swap" } else { "Page file" };
+    let page_label = if MAC { tr(locale, "Swap", "交换内存") } else { tr(locale, "Page file", "页面文件") };
     let right = if m.page_total > 0 {
         Gauge { frac: Some(m.page_used as f32 / m.page_total as f32), value: compact_bytes(m.page_used), label: page_label, color: palette::YELLOW }
     } else if MAC {
         Gauge { frac: Some(0.0), value: compact_bytes(0), label: page_label, color: palette::YELLOW }
     } else {
-        Gauge { frac: None, value: "Off".into(), label: page_label, color: palette::YELLOW }
+        Gauge { frac: None, value: tr(locale, "Off", "关").into(), label: page_label, color: palette::YELLOW }
     };
     let ring = Ring {
         parts: vec![(frac(share(MemPart::App)), APP_C), (frac(share(MemPart::Wired)), WIRED_C), (frac(share(MemPart::Compressed)), COMPRESSED_C)],
@@ -467,21 +517,21 @@ fn draw_memory(ui: &mut Ui, st: &mut AppState, m: &MemoryReading, r: &Reading, h
     draw_ring(ui, dash.center(), d, &ring);
     let gy = dash.center().y - 6.0;
     if m.commit_limit > 0 {
-        pressure_gauge(ui, Point::new(dash.x + g / 2.0 + 2.0, gy + 4.0), g, pressure);
+        pressure_gauge(ui, Point::new(dash.x + g / 2.0 + 2.0, gy + 4.0), g, pressure, locale);
     } else {
-        draw_gauge(ui, Point::new(dash.x + g / 2.0 + 2.0, gy), g, &Gauge::unknown("Pressure"));
+        draw_gauge(ui, Point::new(dash.x + g / 2.0 + 2.0, gy), g, &Gauge::unknown(tr(locale, "Pressure", "内存压力")));
     }
     draw_gauge(ui, Point::new(dash.right() - g / 2.0 - 2.0, gy), g, &right);
     let rows = [
-        Row::dot(APP_C, "App", fmt_bytes(share(MemPart::App))),
-        Row::dot(WIRED_C, "Wired", fmt_bytes(share(MemPart::Wired))),
-        Row::dot(COMPRESSED_C, "Compressed", fmt_bytes(share(MemPart::Compressed))),
-        Row::dot(CACHED_C, "Cached", fmt_bytes(share(MemPart::Cached))),
-        Row::dot(REST_C, "Free", fmt_bytes(share(MemPart::Free))),
+        Row::dot(APP_C, tr(locale, "App", "应用"), fmt_bytes(share(MemPart::App))),
+        Row::dot(WIRED_C, tr(locale, "Wired", "联动"), fmt_bytes(share(MemPart::Wired))),
+        Row::dot(COMPRESSED_C, tr(locale, "Compressed", "压缩"), fmt_bytes(share(MemPart::Compressed))),
+        Row::dot(CACHED_C, tr(locale, "Cached", "缓存"), fmt_bytes(share(MemPart::Cached))),
+        Row::dot(REST_C, tr(locale, "Free", "可用"), fmt_bytes(share(MemPart::Free))),
     ];
-    details(ui, rest, "DETAILS", &rows);
+    details(ui, rest, tr(locale, "DETAILS", "详情"), &rows);
 
-    let (chart, sub) = history_column(ui, cols.mid, "USAGE HISTORY", "USED");
+    let (chart, sub) = history_column(ui, cols.mid, tr(locale, "USAGE HISTORY", "使用历史"), tr(locale, "USED", "已用"));
     chart_box(ui, chart);
     plot(ui, &h.memory, 1.0, accent, chart.inset(1.0, 1.0), Fill::Gradient);
     let segments: Vec<(f32, Color)> = [(MemPart::App, APP_C), (MemPart::Wired, WIRED_C), (MemPart::Compressed, COMPRESSED_C), (MemPart::Cached, CACHED_C)]
@@ -489,8 +539,19 @@ fn draw_memory(ui: &mut Ui, st: &mut AppState, m: &MemoryReading, r: &Reading, h
         .map(|(p, c)| (frac(share(*p)), *c))
         .collect();
     // macOS has no commit charge to show (its gauge reads the kernel's own pressure level).
-    let committed = if m.commit_limit > 0 && !MAC { format!("Committed {} of {}", fmt_bytes(m.committed), fmt_bytes(m.commit_limit)) } else { String::new() };
-    stacked_meter(ui, sub, &segments, &fmt_bytes(m.used), &format!("of {}", fmt_bytes(m.total)), &committed);
+    let committed = if m.commit_limit > 0 && !MAC {
+        match locale {
+            Locale::En => format!("Committed {} of {}", fmt_bytes(m.committed), fmt_bytes(m.commit_limit)),
+            Locale::ZhCn => format!("已提交 {} / {}", fmt_bytes(m.committed), fmt_bytes(m.commit_limit)),
+        }
+    } else {
+        String::new()
+    };
+    let of_total = match locale {
+        Locale::En => format!("of {}", fmt_bytes(m.total)),
+        Locale::ZhCn => format!("共 {}", fmt_bytes(m.total)),
+    };
+    stacked_meter(ui, sub, &segments, &fmt_bytes(m.used), &of_total, &committed);
 
     processes(ui, st, cols.top, &r.top_memory, |a| fmt_bytes(a.memory), "");
 }
@@ -498,51 +559,61 @@ fn draw_memory(ui: &mut Ui, st: &mut AppState, m: &MemoryReading, r: &Reading, h
 // ------------------------------------------------------------------ drives
 
 fn draw_drives(ui: &mut Ui, st: &mut AppState, r: &Reading, h: &History, cols: &Cols) {
+    let locale = st.locale();
     // Every fixed drive and its space.
     let (head, rest) = cols.dash.split_top(SEP_H);
-    separator(ui, head, "DRIVES");
+    separator(ui, head, tr(locale, "DRIVES", "磁盘"));
     if r.drives.is_empty() {
-        ui.c.text("Reading…", rest.split_top(DETAIL_H).0, &TextStyle::footnote().color(palette::TEXT_FAINT));
+        ui.c.text(reading_text(locale), rest.split_top(DETAIL_H).0, &TextStyle::footnote().color(palette::TEXT_FAINT));
     }
     let slots = stack(rest, DRIVE_H);
     for (d, slot) in r.drives.iter().zip(&slots) {
-        drive_row(ui, d, *slot);
+        drive_row(ui, d, *slot, locale);
     }
     // Reads and writes now: under the drives when there's room, else under the chart.
     let used = DRIVE_H * r.drives.len().min(slots.len()) as f32;
     let room = Rect::new(rest.x, rest.y + used + 6.0, rest.w, (rest.h - used - 6.0).max(0.0));
     let activity = r.disk.map(|d| {
-        let mut rows = vec![Row::dot(IN_C, "Read", fmt_rate(d.read_bps)), Row::dot(OUT_C, "Write", fmt_rate(d.write_bps))];
+        let mut rows = vec![
+            Row::dot(IN_C, tr(locale, "Read", "读取"), fmt_rate(d.read_bps)),
+            Row::dot(OUT_C, tr(locale, "Write", "写入"), fmt_rate(d.write_bps)),
+        ];
         if let Some(a) = d.active {
-            rows.push(Row::plain("Active time", fmt_pct(a)));
+            rows.push(Row::plain(tr(locale, "Active time", "活动时间"), fmt_pct(a)));
         }
         rows
     });
     let beside = activity.as_ref().is_some_and(|rows| room.h >= SEP_H + DETAIL_H * rows.len() as f32);
     if let (true, Some(rows)) = (beside, &activity) {
-        details(ui, room, "ACTIVITY", rows);
+        details(ui, room, tr(locale, "ACTIVITY", "活动"), rows);
     }
 
     // Reads up, writes down, over the minute.
     let (head, rest) = cols.mid.split_top(SEP_H);
-    separator(ui, head, "USAGE HISTORY");
+    separator(ui, head, tr(locale, "USAGE HISTORY", "使用历史"));
     let (chart, legend) = if beside { (rest, Rect::default()) } else { rest.split_bottom(DETAIL_H + 2.0) };
     chart_box(ui, chart);
     mirrored(ui, &h.disk_read, IN_C, &h.disk_write, OUT_C, chart);
     if let (false, Some(d)) = (beside, r.disk) {
-        let mut items = vec![(Some(IN_C), format!("Read {}", fmt_rate(d.read_bps))), (Some(OUT_C), format!("Write {}", fmt_rate(d.write_bps)))];
+        let mut items = vec![
+            (Some(IN_C), format!("{} {}", tr(locale, "Read", "读"), fmt_rate(d.read_bps))),
+            (Some(OUT_C), format!("{} {}", tr(locale, "Write", "写"), fmt_rate(d.write_bps))),
+        ];
         if let Some(a) = d.active {
-            items.push((None, format!("Active {}", fmt_pct(a))));
+            items.push((None, format!("{} {}", tr(locale, "Active", "活动"), fmt_pct(a))));
         }
         legend_row(ui, legend.offset(0.0, 2.0), &items);
     }
 
-    processes(ui, st, cols.top, &r.top_io, |a| fmt_rate(a.io), "No disk activity");
+    processes(ui, st, cols.top, &r.top_io, |a| fmt_rate(a.io), tr(locale, "No disk activity", "暂无磁盘活动"));
 }
 
-fn drive_row(ui: &mut Ui, d: &Drive, r: Rect) {
+fn drive_row(ui: &mut Ui, d: &Drive, r: Rect, locale: Locale) {
     let line = Rect::new(r.x, r.y + 2.0, r.w, 18.0);
-    let free = format!("{} free", fmt_bytes(d.free));
+    let free = match locale {
+        Locale::En => format!("{} free", fmt_bytes(d.free)),
+        Locale::ZhCn => format!("可用 {}", fmt_bytes(d.free)),
+    };
     let free_st = TextStyle::footnote().tabular().right().color(palette::TEXT_DIM);
     let fw = ui.c.measure(&free, &free_st, r.w).0;
     ui.c.text(&free, Rect::new(line.right() - fw - 2.0, line.y, fw + 2.0, line.h), &free_st);
@@ -563,10 +634,15 @@ fn drive_row(ui: &mut Ui, d: &Drive, r: Rect) {
 
 // ------------------------------------------------------------------ network
 
-fn draw_network(ui: &mut Ui, n: &NetReading, h: &History, cols: &Cols) {
+fn draw_network(ui: &mut Ui, locale: Locale, n: &NetReading, h: &History, cols: &Cols) {
     // Download and upload side by side, big, as Stats shows them.
     let (dash, rest) = cols.dash.split_top(DASH_H);
-    for (half, (color, label, rate)) in dash.inset(0.0, 14.0).columns(2, 8.0).iter().zip([(IN_C, "Download", n.down_bps), (OUT_C, "Upload", n.up_bps)]) {
+    for (half, (color, label, rate)) in dash
+        .inset(0.0, 14.0)
+        .columns(2, 8.0)
+        .iter()
+        .zip([(IN_C, tr(locale, "Download", "下载"), n.down_bps), (OUT_C, tr(locale, "Upload", "上传"), n.up_bps)])
+    {
         let (value_r, label_r) = half.split_top(half.h * 0.62);
         let value = if n.online { fmt_rate(rate) } else { PLACEHOLDER.into() };
         ui.c.text(&value, value_r, &TextStyle::value().tabular().center());
@@ -576,34 +652,40 @@ fn draw_network(ui: &mut Ui, n: &NetReading, h: &History, cols: &Cols) {
         ui.c.fill_rrect(Rect::new(x, label_r.center().y - 3.5, 7.0, 7.0), 2.0, color);
         ui.c.text(label, Rect::new(x + 10.0, label_r.y, lw, label_r.h), &lst);
     }
-    let mut rows = vec![Row::plain("Interface", if n.adapter.is_empty() { PLACEHOLDER.into() } else { n.adapter.clone() })];
-    rows.push(Row::plain("Status", if n.online { "Connected".into() } else { "Offline".into() }));
-    rows.push(Row::plain("Address", n.ipv4.clone().unwrap_or_else(|| PLACEHOLDER.into())));
-    rows.push(Row::plain("MAC", if n.mac.is_empty() { PLACEHOLDER.into() } else { n.mac.clone() }));
-    rows.push(Row::plain("Link speed", if n.link_bps > 0 { fmt_link(n.link_bps) } else { PLACEHOLDER.into() }));
-    details(ui, rest, "DETAILS", &rows);
+    let mut rows = vec![Row::plain(tr(locale, "Interface", "接口"), if n.adapter.is_empty() { PLACEHOLDER.into() } else { n.adapter.clone() })];
+    rows.push(Row::plain(
+        tr(locale, "Status", "状态"),
+        if n.online { tr(locale, "Connected", "已连接").into() } else { tr(locale, "Offline", "离线").into() },
+    ));
+    rows.push(Row::plain(tr(locale, "Address", "IP 地址"), n.ipv4.clone().unwrap_or_else(|| PLACEHOLDER.into())));
+    rows.push(Row::plain(tr(locale, "MAC", "MAC 地址"), if n.mac.is_empty() { PLACEHOLDER.into() } else { n.mac.clone() }));
+    rows.push(Row::plain(tr(locale, "Link speed", "链路速率"), if n.link_bps > 0 { fmt_link(n.link_bps) } else { PLACEHOLDER.into() }));
+    details(ui, rest, tr(locale, "DETAILS", "详情"), &rows);
 
     // Downloads up, uploads down, over the minute.
     let (head, chart) = cols.mid.split_top(SEP_H);
-    separator(ui, head, "USAGE HISTORY");
+    separator(ui, head, tr(locale, "USAGE HISTORY", "使用历史"));
     chart_box(ui, chart);
     if n.online {
         mirrored(ui, &h.net_down, IN_C, &h.net_up, OUT_C, chart);
     } else {
-        ui.c.text("No network adapter is connected", chart, &TextStyle::caption().color(palette::TEXT_FAINT).center());
+        ui.c.text(tr(locale, "No network adapter is connected", "未连接网络适配器"), chart, &TextStyle::caption().color(palette::TEXT_FAINT).center());
     }
 
     let (head, rest) = cols.top.split_top(SEP_H);
-    separator(ui, head, "SINCE STARTUP");
+    separator(ui, head, tr(locale, "SINCE STARTUP", "开机以来"));
     let (totals, rest) = rest.split_top(2.0 * DETAIL_H + 4.0);
-    let rows = [Row::dot(IN_C, "Received", fmt_bytes(n.received)), Row::dot(OUT_C, "Sent", fmt_bytes(n.sent))];
+    let rows = [Row::dot(IN_C, tr(locale, "Received", "已接收"), fmt_bytes(n.received)), Row::dot(OUT_C, tr(locale, "Sent", "已发送"), fmt_bytes(n.sent))];
     for (row, rect) in rows.iter().zip(stack(totals, DETAIL_H)) {
         row.draw(ui, rect);
     }
     let (head, rest) = rest.split_top(SEP_H);
-    separator(ui, head, "LAST MINUTE");
+    separator(ui, head, tr(locale, "LAST MINUTE", "近一分钟"));
     let peak = |s: &Series| if s.is_empty() { PLACEHOLDER.into() } else { fmt_rate(f64::from(s.max())) };
-    let rows = [Row::dot(IN_C, "Peak download", peak(&h.net_down)), Row::dot(OUT_C, "Peak upload", peak(&h.net_up))];
+    let rows = [
+        Row::dot(IN_C, tr(locale, "Peak download", "峰值下载"), peak(&h.net_down)),
+        Row::dot(OUT_C, tr(locale, "Peak upload", "峰值上传"), peak(&h.net_up)),
+    ];
     for (row, rect) in rows.iter().zip(stack(rest, DETAIL_H)) {
         row.draw(ui, rect);
     }
@@ -624,39 +706,45 @@ fn battery_color(b: &BatteryReading) -> Color {
     }
 }
 
-fn draw_battery(ui: &mut Ui, b: &BatteryReading, cols: &Cols) {
+fn draw_battery(ui: &mut Ui, locale: Locale, b: &BatteryReading, cols: &Cols) {
     let percent = b.percent.min(100);
     let color = battery_color(b);
     let (dash, rest) = cols.dash.split_top(DASH_H);
     battery_glyph(ui, Point::new(dash.center().x - 26.0, dash.center().y), percent, color, b.on_ac);
     ui.c.text(&format!("{percent}%"), Rect::new(dash.center().x + 12.0, dash.y, dash.right() - dash.center().x - 12.0, dash.h), &TextStyle::display().tabular());
     let state = if b.charging {
-        "Charging"
+        tr(locale, "Charging", "充电中")
     } else if b.on_ac {
         if percent >= 99 {
-            "Fully charged"
+            tr(locale, "Fully charged", "已充满")
         } else {
-            "Not charging"
+            tr(locale, "Not charging", "未在充电")
         }
     } else {
-        "Discharging"
+        tr(locale, "Discharging", "放电中")
     };
     let time = match (b.on_ac, b.secs_left) {
         (false, Some(s)) => fmt_time_left(s),
         _ => PLACEHOLDER.into(),
     };
     let rows = [
-        Row::dot(color, "Level", format!("{percent}%")),
-        Row::plain("Source", if b.on_ac { "Power adapter".into() } else { "Battery".into() }),
-        Row::plain("State", state.into()),
-        Row::plain("Time left", time),
-        Row::plain(if MAC { "Low Power Mode" } else { "Battery saver" }, if b.saver { "On".into() } else { "Off".into() }),
+        Row::dot(color, tr(locale, "Level", "电量"), format!("{percent}%")),
+        Row::plain(
+            tr(locale, "Source", "电源"),
+            if b.on_ac { tr(locale, "Power adapter", "电源适配器").into() } else { tr(locale, "Battery", "电池").into() },
+        ),
+        Row::plain(tr(locale, "State", "状态"), state.into()),
+        Row::plain(tr(locale, "Time left", "剩余时间"), time),
+        Row::plain(
+            if MAC { tr(locale, "Low Power Mode", "低电量模式") } else { tr(locale, "Battery saver", "省电模式") },
+            if b.saver { tr(locale, "On", "开").into() } else { tr(locale, "Off", "关").into() },
+        ),
     ];
-    details(ui, rest, "DETAILS", &rows);
+    details(ui, rest, tr(locale, "DETAILS", "详情"), &rows);
 
     // Health: today's full charge against the design.
     let (head, rest) = cols.mid.split_top(SEP_H);
-    separator(ui, head, "HEALTH");
+    separator(ui, head, tr(locale, "HEALTH", "电池健康"));
     let (dial, rest) = rest.split_top(DASH_H);
     match b.health() {
         Some(hl) => {
@@ -664,22 +752,22 @@ fn draw_battery(ui: &mut Ui, b: &BatteryReading, cols: &Cols) {
             let ring = Ring { parts: vec![(hl.min(1.0), c)], value: fmt_pct(hl.min(1.0)) };
             draw_ring(ui, dial.center(), RING.min(dial.h - 8.0), &ring);
         }
-        None => ui.c.text("Health not reported", dial, &TextStyle::footnote().color(palette::TEXT_FAINT).center()),
+        None => ui.c.text(tr(locale, "Health not reported", "未报告电池健康"), dial, &TextStyle::footnote().color(palette::TEXT_FAINT).center()),
     }
     let wh = |mwh: Option<u32>| mwh.map_or(PLACEHOLDER.into(), |v| format!("{:.1} Wh", f64::from(v) / 1000.0));
-    let rows = [Row::plain("Full charge", wh(b.full_mwh)), Row::plain("Design", wh(b.design_mwh))];
+    let rows = [Row::plain(tr(locale, "Full charge", "满充容量"), wh(b.full_mwh)), Row::plain(tr(locale, "Design", "设计容量"), wh(b.design_mwh))];
     for (row, rect) in rows.iter().zip(stack(rest.inset(0.0, 4.0), DETAIL_H)) {
         row.draw(ui, rect);
     }
 
     let (head, rest) = cols.top.split_top(SEP_H);
-    separator(ui, head, "POWER");
+    separator(ui, head, tr(locale, "POWER", "功率"));
     let rate = match b.rate_mw.filter(|r| *r != 0) {
-        Some(r) if r > 0 => Row::dot(palette::GREEN, "Charging at", fmt_watts(r)),
-        Some(r) => Row::dot(palette::ORANGE, "Using", fmt_watts(r)),
-        None => Row::plain("Power", PLACEHOLDER.into()),
+        Some(r) if r > 0 => Row::dot(palette::GREEN, tr(locale, "Charging at", "充电功率"), fmt_watts(r)),
+        Some(r) => Row::dot(palette::ORANGE, tr(locale, "Using", "当前功耗"), fmt_watts(r)),
+        None => Row::plain(tr(locale, "Power", "功率"), PLACEHOLDER.into()),
     };
-    let rows = [rate, Row::plain("Cycles", b.cycles.map_or(PLACEHOLDER.into(), |c| c.to_string()))];
+    let rows = [rate, Row::plain(tr(locale, "Cycles", "循环次数"), b.cycles.map_or(PLACEHOLDER.into(), |c| c.to_string()))];
     for (row, rect) in rows.iter().zip(stack(rest, DETAIL_H)) {
         row.draw(ui, rect);
     }
@@ -802,6 +890,7 @@ fn draw_power(ui: &mut Ui, st: &mut AppState, p: &PowerReading, r: &Reading, h: 
 /// it, with its minute. macOS doesn't split the watts by part, so the CPU's
 /// and the graphics' load stand beside them instead.
 fn draw_power_mac(ui: &mut Ui, st: &mut AppState, p: &PowerReading, r: &Reading, h: &History, cols: &Cols) {
+    let locale = st.locale();
     let accent = st.accent;
     let load = |v: Option<f32>, label: &'static str, color: Color| match v {
         Some(v) => Gauge { frac: Some(v.clamp(0.0, 1.0)), value: fmt_pct(v), label, color },
@@ -812,29 +901,40 @@ fn draw_power_mac(ui: &mut Ui, st: &mut AppState, p: &PowerReading, r: &Reading,
     let (dash, rest) = cols.dash.split_top(DASH_H);
     dashboard(ui, dash, &load(cpu, "CPU", CPU_W_C), &ring, &load(gpu, "GPU", GPU_W_C));
     let rows = [
-        Row::dot(CPU_W_C, "Whole Mac", fmt_w(p.total_w)),
-        Row::plain("CPU load", cpu.map_or_else(|| PLACEHOLDER.into(), fmt_pct)),
-        Row::plain("Graphics load", gpu.map_or_else(|| PLACEHOLDER.into(), fmt_pct)),
+        Row::dot(CPU_W_C, tr(locale, "Whole Mac", "整机功耗"), fmt_w(p.total_w)),
+        Row::plain(tr(locale, "CPU load", "CPU 负载"), cpu.map_or_else(|| PLACEHOLDER.into(), fmt_pct)),
+        Row::plain(tr(locale, "Graphics load", "GPU 负载"), gpu.map_or_else(|| PLACEHOLDER.into(), fmt_pct)),
     ];
-    details(ui, rest, "THIS MAC", &rows);
+    details(ui, rest, tr(locale, "THIS MAC", "此 Mac"), &rows);
 
     // The minute, and its highest and lowest under it.
-    let (chart, sub) = history_column(ui, cols.mid, "POWER HISTORY", "THIS MINUTE");
+    let (chart, sub) = history_column(ui, cols.mid, tr(locale, "POWER HISTORY", "功耗历史"), tr(locale, "THIS MINUTE", "近一分钟"));
     chart_box(ui, chart);
     let top = watts_ceiling(h.power.max());
     plot(ui, &h.power, top, accent, chart.inset(1.0, 1.0), Fill::Gradient);
     ui.c.text(&fmt_w(top), Rect::new(chart.x + 7.0, chart.y + 3.0, 60.0, 14.0), &TextStyle::caption().tabular().color(palette::TEXT_FAINT));
     let low = h.power.values().filter(|v| v.is_finite()).fold(f32::INFINITY, f32::min);
-    let line = if low.is_finite() { format!("Highest {} \u{b7} lowest {}", fmt_w(h.power.max()), fmt_w(low)) } else { PLACEHOLDER.into() };
+    let line = if low.is_finite() {
+        match locale {
+            Locale::En => format!("Highest {} \u{b7} lowest {}", fmt_w(h.power.max()), fmt_w(low)),
+            Locale::ZhCn => format!("最高 {} \u{b7} 最低 {}", fmt_w(h.power.max()), fmt_w(low)),
+        }
+    } else {
+        PLACEHOLDER.into()
+    };
     ui.c.text(&line, sub.inset(0.0, 3.0), &TextStyle::caption().tabular().color(palette::TEXT_DIM).top());
 
     // Where the number comes from.
     let (head, rest) = cols.top.split_top(SEP_H);
-    separator(ui, head, "SOURCE");
+    separator(ui, head, tr(locale, "SOURCE", "数据来源"));
     let name_st = TextStyle::footnote().weight(Weight::Semibold).wrap().top().line_spacing(1.25);
     let (name_r, rest) = rest.split_top(36.0);
-    ui.c.text("The Mac's own sensor", name_r.inset(0.0, 2.0), &name_st);
-    let note = "What its System Management Controller measures, the number Stats shows as System total. macOS doesn't split it by part.";
+    ui.c.text(tr(locale, "The Mac's own sensor", "Mac 内置传感器"), name_r.inset(0.0, 2.0), &name_st);
+    let note = tr(
+        locale,
+        "What its System Management Controller measures, the number Stats shows as System total. macOS doesn't split it by part.",
+        "由系统管理控制器（SMC）测得整机总功耗，macOS 不按部件拆分。",
+    );
     ui.c.text(note, rest.inset(0.0, 1.0), &TextStyle::caption().color(palette::TEXT_DIM).wrap().top().line_spacing(1.25));
 }
 
@@ -986,8 +1086,8 @@ impl Gauge {
     }
 }
 
-fn temperature(t: f32) -> Gauge {
-    Gauge { frac: Some((t - 20.0) / 80.0), value: format!("{t:.0}°C"), label: "Temperature", color: heat_color(t) }
+fn temperature(t: f32, locale: Locale) -> Gauge {
+    Gauge { frac: Some((t - 20.0) / 80.0), value: format!("{t:.0}°C"), label: tr(locale, "Temperature", "温度"), color: heat_color(t) }
 }
 
 /// A speed in GHz as Stats writes it ("2.56").
@@ -1062,7 +1162,7 @@ fn gauge_label(ui: &mut Ui, c: Point, d: f32, label: &str, color: Color) {
 /// Windows' commit charge would read normal, warning and critical (on a Mac
 /// the kernel's own level picks the zone), a needle at the pressure, and the
 /// word under it.
-fn pressure_gauge(ui: &mut Ui, c: Point, d: f32, p: f32) {
+fn pressure_gauge(ui: &mut Ui, c: Point, d: f32, p: f32, locale: Locale) {
     if d < 20.0 {
         return;
     }
@@ -1076,7 +1176,7 @@ fn pressure_gauge(ui: &mut Ui, c: Point, d: f32, p: f32) {
     let tip = Point::new(c.x + (radius - 4.0) * angle.cos(), c.y + (radius - 4.0) * angle.sin());
     ui.c.line(c, tip, palette::TEXT, 2.0);
     ui.c.fill_circle(c, 3.0, palette::TEXT);
-    gauge_label(ui, Point::new(c.x, c.y - 6.0), d, pressure_word(p), pressure_color(p));
+    gauge_label(ui, Point::new(c.x, c.y - 6.0), d, pressure_label(p, locale), pressure_color(p));
 }
 
 // ------------------------------------------------------------------ details
@@ -1151,10 +1251,11 @@ fn history_column(ui: &mut Ui, r: Rect, title: &str, sub_title: &str) -> (Rect, 
 
 /// The processes using the most, with their icons.
 fn processes(ui: &mut Ui, st: &mut AppState, r: Rect, apps: &[AppUse], value: impl Fn(&AppUse) -> String, empty: &str) {
+    let locale = st.locale();
     let (head, rest) = r.split_top(SEP_H);
-    separator(ui, head, "TOP PROCESSES");
+    separator(ui, head, tr(locale, "TOP PROCESSES", "高占用进程"));
     if apps.is_empty() {
-        let note = if empty.is_empty() { "Reading…" } else { empty };
+        let note = if empty.is_empty() { reading_text(locale) } else { empty };
         ui.c.text(note, rest.split_top(PROC_H).0, &TextStyle::footnote().color(palette::TEXT_FAINT));
         return;
     }
@@ -1496,5 +1597,18 @@ mod tests {
         let s: Vec<f32> = sum(&a, &b).values().collect();
         assert_eq!(s[0], 3.0);
         assert!(s[1].is_nan());
+    }
+
+    #[test]
+    fn bilingual_system_module_and_pressure_labels() {
+        assert_eq!(module_title(Module::Cpu, Locale::ZhCn), "CPU");
+        assert_eq!(module_title(Module::Memory, Locale::En), "Memory");
+        assert_eq!(module_title(Module::Memory, Locale::ZhCn), "内存");
+        assert_eq!(module_title(Module::Drives, Locale::ZhCn), "磁盘");
+        assert_eq!(module_title(Module::Network, Locale::ZhCn), "网络");
+        assert_eq!(module_title(Module::Battery, Locale::ZhCn), "电池");
+        assert_eq!(pressure_label(0.2, Locale::En), "Normal");
+        assert_eq!(pressure_label(0.2, Locale::ZhCn), "正常");
+        assert_eq!(pressure_label(0.95, Locale::ZhCn), "紧缺");
     }
 }

@@ -26,6 +26,7 @@ use crate::ui::{wid, wid_n, Ui, WidgetId};
 use poni_core::addons;
 use poni_core::datetime::fmt_duration;
 use poni_core::geom::{lerp, palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 use poni_core::lrc::Lyrics;
 use poni_core::nowplaying::lyrics_lead_s;
 use poni_core::romanize::Ruby;
@@ -324,13 +325,21 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     if st.media.is_some() {
         draw_session(ui, st, area, &mut a, &fr);
     } else {
+        let locale = st.locale();
         let r = Rect::new(area.x, area.y, area.w, H_EMPTY);
-        super::empty_state(ui, r, Icon::Music, "Nothing playing", "Play music in Spotify, a browser or any media app");
+        super::empty_state(
+            ui,
+            r,
+            Icon::Music,
+            tr(locale, "Nothing playing", "暂无播放"),
+            tr(locale, "Play music in Spotify, a browser or any media app", "在 Spotify、浏览器或任意媒体应用中播放音乐"),
+        );
     }
     put_anim(a);
 }
 
 fn draw_session(ui: &mut Ui, st: &mut AppState, area: Rect, a: &mut Anim, fr: &Frame) {
+    let locale = st.locale();
     let now = st.now;
     let accent = st.media_accent();
     let lyrics_enabled = st.settings.lyrics;
@@ -375,7 +384,7 @@ fn draw_session(ui: &mut Ui, st: &mut AppState, area: Rect, a: &mut Anim, fr: &F
 
     // Title, artist, player.
     let title = match m.title.trim() {
-        "" => "Unknown title",
+        "" => tr(locale, "Unknown title", "未知曲目"),
         t => t,
     };
     let artist = match m.artist.trim() {
@@ -387,10 +396,11 @@ fn draw_session(ui: &mut Ui, st: &mut AppState, area: Rect, a: &mut Anim, fr: &F
         ui.c.text(artist, Rect::new(mid.x, y0 + ARTIST_Y, mid.w, 18.0), &TextStyle::body().color(palette::TEXT_DIM));
     }
     let app = m.app_name.trim();
+    let paused_word = tr(locale, "Paused", "已暂停");
     let source = match (app.is_empty(), playing) {
         (false, true) => Some(app.to_string()),
-        (false, false) => Some(format!("{app} \u{b7} Paused")),
-        (true, false) => Some("Paused".to_string()),
+        (false, false) => Some(format!("{app} \u{b7} {paused_word}")),
+        (true, false) => Some(paused_word.to_string()),
         (true, true) => None,
     };
     if let Some(label) = source {
@@ -453,8 +463,8 @@ fn draw_session(ui: &mut Ui, st: &mut AppState, area: Rect, a: &mut Anim, fr: &F
         let pronounce = st.settings.lyrics_pronunciation;
         // A Japanese song whose kanji went unread: the readings add-on coming
         // in (the app switched it on), or offered after a switch-off by hand.
-        let offer = if pronounce && st.lyrics.wants_ja_readings { addons::ja_offer(st.addon(addons::JAPANESE_READINGS.id)) } else { None };
-        let ctx = LyricsCtx { now, pos: lyric_pos, live: playing && has_dur, can_seek: m.can_seek, scale, track_key: &m.track_key, pronounce, offer };
+        let offer = if pronounce && st.lyrics.wants_ja_readings { addons::ja_offer_for(st.addon(addons::JAPANESE_READINGS.id), locale) } else { None };
+        let ctx = LyricsCtx { now, pos: lyric_pos, live: playing && has_dur, can_seek: m.can_seek, scale, track_key: &m.track_key, pronounce, offer, locale };
         let out = draw_lyrics(ui, &st.lyrics, &mut st.ui, col, a, fr, &ctx, &mut acts);
         anim |= out.animating;
         synced_shown = out.synced;
@@ -596,8 +606,9 @@ pub(crate) struct LyricsCtx<'a> {
     /// Show the pronunciation pieces (`LyricsState::ruby`) under lines.
     pub(crate) pronounce: bool,
     /// In the credit's place, always shown: the Japanese readings add-on's
-    /// line (`poni_core::addons::ja_offer`) and whether a click gets it.
+    /// line (`poni_core::addons::ja_offer_for`) and whether a click gets it.
     pub(crate) offer: Option<(String, bool)>,
+    pub(crate) locale: Locale,
 }
 
 #[derive(Default)]
@@ -615,20 +626,29 @@ enum View<'a> {
     Plain(&'a Lyrics),
 }
 
-fn lyrics_view<'a>(lyr: &'a LyricsState, track_key: &str) -> View<'a> {
+fn lyrics_view<'a>(lyr: &'a LyricsState, track_key: &str, locale: Locale) -> View<'a> {
     if lyr.track_key != track_key {
-        return View::Status { msg: "Finding lyrics\u{2026}", busy: true };
+        return View::Status { msg: tr(locale, "Finding lyrics\u{2026}", "正在查找歌词\u{2026}"), busy: true };
     }
     match &lyr.status {
-        LyricsStatus::Loading => View::Status { msg: "Finding lyrics\u{2026}", busy: true },
-        LyricsStatus::Instrumental => View::Status { msg: "Instrumental", busy: false },
-        LyricsStatus::NotFound => View::Status { msg: "No synced lyrics for this song", busy: false },
-        LyricsStatus::Error(_) | LyricsStatus::Idle => View::Status { msg: "Lyrics unavailable", busy: false },
+        LyricsStatus::Loading => View::Status { msg: tr(locale, "Finding lyrics\u{2026}", "正在查找歌词\u{2026}"), busy: true },
+        LyricsStatus::Instrumental => View::Status { msg: tr(locale, "Instrumental", "纯音乐"), busy: false },
+        LyricsStatus::NotFound => View::Status { msg: tr(locale, "No synced lyrics for this song", "暂无此曲的同步歌词"), busy: false },
+        LyricsStatus::Error(_) | LyricsStatus::Idle => View::Status { msg: tr(locale, "Lyrics unavailable", "歌词暂不可用"), busy: false },
         LyricsStatus::Found => match &lyr.lyrics {
             Some(l) if !l.is_empty() && l.synced => View::Synced(l),
             Some(l) if !l.is_empty() => View::Plain(l),
-            _ => View::Status { msg: "No synced lyrics for this song", busy: false },
+            _ => View::Status { msg: tr(locale, "No synced lyrics for this song", "暂无此曲的同步歌词"), busy: false },
         },
+    }
+}
+
+fn lyrics_credit(source: &str, synced: bool, locale: Locale) -> String {
+    match (locale, synced) {
+        (Locale::En, true) => format!("Lyrics: {source}"),
+        (Locale::En, false) => format!("Lyrics: {source} \u{b7} Unsynced"),
+        (Locale::ZhCn, true) => format!("歌词来源：{source}"),
+        (Locale::ZhCn, false) => format!("歌词来源：{source} \u{b7} 非同步"),
     }
 }
 
@@ -647,7 +667,7 @@ pub(crate) fn draw_lyrics(
         pui.lyric_track = ctx.track_key.to_string();
         pui.lyric_pos = 0.0;
     }
-    let view = lyrics_view(lyr, ctx.track_key);
+    let view = lyrics_view(lyr, ctx.track_key, ctx.locale);
     let shown = match view {
         View::Synced(l) | View::Plain(l) => Some(l),
         View::Status { .. } => None,
@@ -676,16 +696,16 @@ pub(crate) fn draw_lyrics(
         View::Status { msg, busy } => {
             let pulse = if busy && ctx.live { Some(ctx.now) } else { None };
             draw_status(ui, vp, msg, pulse);
-            format!("Lyrics: {source}")
+            lyrics_credit(source, true, ctx.locale)
         }
         View::Synced(l) => {
             out.synced = true;
             out.animating = draw_synced(ui, l, &lyr.ruby, pui, vp, a, fr, fresh, ctx, acts);
-            format!("Lyrics: {source}")
+            lyrics_credit(source, true, ctx.locale)
         }
         View::Plain(l) => {
             out.animating = draw_plain(ui, l, &lyr.ruby, pui, vp, a, fr, fresh, ctx);
-            format!("Lyrics: {source} \u{b7} Unsynced")
+            lyrics_credit(source, false, ctx.locale)
         }
     };
 
@@ -1286,5 +1306,18 @@ mod tests {
         assert_eq!(r, Rect::new(5.0, 5.0, 5.0, 5.0));
         let none = intersect(Rect::new(0.0, 0.0, 2.0, 2.0), Rect::new(5.0, 5.0, 1.0, 1.0));
         assert_eq!((none.w, none.h), (0.0, 0.0));
+    }
+
+    #[test]
+    fn bilingual_lyrics_status_and_credit() {
+        let loading = LyricsState { track_key: "k".into(), status: LyricsStatus::Loading, ..Default::default() };
+        assert!(matches!(lyrics_view(&loading, "k", Locale::En), View::Status { msg: "Finding lyrics\u{2026}", busy: true }));
+        assert!(matches!(lyrics_view(&loading, "k", Locale::ZhCn), View::Status { msg: "正在查找歌词\u{2026}", busy: true }));
+        let inst = LyricsState { track_key: "k".into(), status: LyricsStatus::Instrumental, ..Default::default() };
+        assert!(matches!(lyrics_view(&inst, "k", Locale::En), View::Status { msg: "Instrumental", busy: false }));
+        assert!(matches!(lyrics_view(&inst, "k", Locale::ZhCn), View::Status { msg: "纯音乐", busy: false }));
+        assert_eq!(lyrics_credit("LRCLIB", true, Locale::En), "Lyrics: LRCLIB");
+        assert_eq!(lyrics_credit("LRCLIB", true, Locale::ZhCn), "歌词来源：LRCLIB");
+        assert_eq!(lyrics_credit("LRCLIB", false, Locale::ZhCn), "歌词来源：LRCLIB \u{b7} 非同步");
     }
 }
