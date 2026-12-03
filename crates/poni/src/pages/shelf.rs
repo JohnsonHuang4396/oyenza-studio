@@ -19,6 +19,7 @@ use crate::services::imaging::{self, PathKind};
 use crate::state::{AppState, PairedPhone, PhoneDrop, PhoneView};
 use crate::ui::{wid, wid_n, PillStyle, Ui, WidgetId, PILL_GAP, PILL_SMALL};
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 use poni_core::phonedrop::{fmt_bytes, QrMatrix};
 use poni_core::shelf::{display_name, extension, ShelfItem, MAX_SHELF_ITEMS};
 use std::cell::RefCell;
@@ -47,7 +48,6 @@ const APPEAR_SECS: f64 = 0.28;
 const GLOW_SECS: f32 = 0.14;
 /// Drop-zone outline: one solid hairline, the same idle and while dragging.
 const ZONE_STROKE: f32 = 1.5;
-const DROP_LABEL: &str = "Drop to add to Shelf";
 /// The phone panel under the shelf while Phone drop is open.
 const PHONE_GAP: f32 = 12.0;
 const PHONE_H: f32 = 152.0;
@@ -59,12 +59,20 @@ const QR_MARGIN: f32 = 6.0;
 const PHONE_TILE_W: f32 = 196.0;
 /// Paired phone drop panel uses Done alone on macOS.
 const PAIRING: bool = false;
-/// What the phone panel calls this computer.
-const THIS_COMPUTER: &str = "this Mac";
-/// What to allow if the system asks about Phone drop's incoming connections.
-const ALLOW_HINT: &str = "If macOS asks, allow incoming connections for Oyenza Studio.";
 /// How long a phone result ("3 files from iPhone…") stays in the panel.
 pub const PHONE_OUTCOME_S: f64 = 8.0;
+
+fn drop_label(locale: Locale) -> &'static str {
+    tr(locale, "Drop to add to Shelf", "松开以添加到暂存架")
+}
+
+fn this_computer(locale: Locale) -> &'static str {
+    tr(locale, "this Mac", "此 Mac")
+}
+
+fn allow_hint(locale: Locale) -> &'static str {
+    tr(locale, "If macOS asks, allow incoming connections for Oyenza Studio.", "如 macOS 弹出提示，请允许 Oyenza Studio 接收传入连接。")
+}
 
 pub fn height(st: &AppState) -> f32 {
     if st.phone.is_some() {
@@ -392,10 +400,11 @@ fn draw_items(
         ui.c.text(&display_name(&it.path), name_r, &TextStyle::footnote().weight(Weight::Medium).center());
         ui.c.set_alpha(tile_a);
         let cap_r = Rect::new(name_r.x, name_r.bottom(), name_r.w, 14.0);
+        let locale = st.locale();
         if missing {
-            ui.c.text("Missing", cap_r, &TextStyle::caption().weight(Weight::Medium).color(palette::TEXT_DIM).center());
+            ui.c.text(tr(locale, "Missing", "已失效"), cap_r, &TextStyle::caption().weight(Weight::Medium).color(palette::TEXT_DIM).center());
         } else {
-            ui.c.text(&caption(&it.path, kind), cap_r, &TextStyle::caption().color(palette::TEXT_FAINT).center());
+            ui.c.text(&caption(&it.path, kind, locale), cap_r, &TextStyle::caption().color(palette::TEXT_FAINT).center());
         }
 
         // Remove button on hover, tucked onto the thumbnail's corner.
@@ -462,32 +471,39 @@ fn draw_items(
 }
 
 fn draw_header(ui: &mut Ui, st: &AppState, l: &Local, head: Rect, items: &[ShelfItem], hovered: Option<usize>, actions: &mut Vec<Action>) {
+    let locale = st.locale();
     let n = items.len();
-    let count = format!("{n} {}", if n == 1 { "item" } else { "items" });
+    let count = match locale {
+        Locale::En => format!("{n} {}", if n == 1 { "item" } else { "items" }),
+        Locale::ZhCn => format!("{n} 个项目"),
+    };
     let cs = TextStyle::body().weight(Weight::Semibold).color(palette::TEXT_DIM);
     let cw = ui.c.measure(&count, &cs, 200.0).0;
     ui.c.text(&count, Rect::new(head.x, head.y, cw + 4.0, head.h), &cs);
 
     // Small utility pills on the right: Clear, plus Undo for a while after a removal.
-    let clear_w = ui.pill_width("Clear", true, true);
+    let clear_label = tr(locale, "Clear", "清空");
+    let clear_w = ui.pill_width(clear_label, true, true);
     let clear_r = Rect::new(head.right() - clear_w, head.y, clear_w, PILL_SMALL);
-    if ui.pill(wid("shelf.clear"), clear_r, "Clear", Some(Icon::Trash), PillStyle::Utility).clicked {
+    if ui.pill(wid("shelf.clear"), clear_r, clear_label, Some(Icon::Trash), PillStyle::Utility).clicked {
         actions.push(Action::Clear);
     }
     let mut right = clear_r.x;
     if l.undo.as_ref().is_some_and(|(_, t)| st.now - t < UNDO_SECS) {
-        let undo_w = ui.pill_width("Undo", true, true);
+        let undo_label = tr(locale, "Undo", "撤销");
+        let undo_w = ui.pill_width(undo_label, true, true);
         let undo_r = Rect::new(clear_r.x - PILL_GAP - undo_w, head.y, undo_w, PILL_SMALL);
-        if ui.pill(wid("shelf.undo"), undo_r, "Undo", Some(Icon::Undo), PillStyle::UtilityAccent(st.accent)).clicked {
+        if ui.pill(wid("shelf.undo"), undo_r, undo_label, Some(Icon::Undo), PillStyle::UtilityAccent(st.accent)).clicked {
             actions.push(Action::Undo);
         }
         right = undo_r.x;
     }
     // Phone drop: send from or save to a phone (the panel opens below).
     if st.phone.is_none() {
-        let phone_w = ui.pill_width("Phone", true, true);
+        let phone_label = tr(locale, "Phone", "手机快传");
+        let phone_w = ui.pill_width(phone_label, true, true);
         let phone_r = Rect::new(right - PILL_GAP - phone_w, head.y, phone_w, PILL_SMALL);
-        if ui.pill(wid("shelf.phone"), phone_r, "Phone", Some(Icon::Phone), PillStyle::Utility).clicked {
+        if ui.pill(wid("shelf.phone"), phone_r, phone_label, Some(Icon::Phone), PillStyle::Utility).clicked {
             actions.push(Action::PhoneOpen);
         }
         right = phone_r.x;
@@ -496,11 +512,15 @@ fn draw_header(ui: &mut Ui, st: &AppState, l: &Local, head: Rect, items: &[Shelf
     // No instructions by default: the row only describes the hovered tile
     // (where it lives) or a full shelf.
     let hint = match hovered.and_then(|i| items.get(i)) {
-        Some(it) if imaging::path_kind(&it.path) == Some(PathKind::Missing) => {
-            Some((format!("Moved or deleted · was in {}", parent_dir(&it.path)), palette::TEXT_DIM))
-        }
+        Some(it) if imaging::path_kind(&it.path) == Some(PathKind::Missing) => Some((
+            match locale {
+                Locale::En => format!("Moved or deleted \u{b7} was in {}", parent_dir(&it.path)),
+                Locale::ZhCn => format!("已移动或删除 \u{b7} 原位于 {}", parent_dir(&it.path)),
+            },
+            palette::TEXT_DIM,
+        )),
         Some(it) => Some((parent_dir(&it.path), palette::TEXT_DIM)),
-        None if n >= MAX_SHELF_ITEMS => Some(("Full · new files replace the oldest".to_string(), palette::TEXT_FAINT)),
+        None if n >= MAX_SHELF_ITEMS => Some((tr(locale, "Full \u{b7} new files replace the oldest", "已满 \u{b7} 新文件将替换最早项").to_string(), palette::TEXT_FAINT)),
         None => None,
     };
     if let Some((hint, color)) = hint {
@@ -511,15 +531,15 @@ fn draw_header(ui: &mut Ui, st: &AppState, l: &Local, head: Rect, items: &[Shelf
 }
 
 /// "PDF", "Folder", "File" — the small line under a tile's name.
-fn caption(path: &str, kind: Option<PathKind>) -> String {
+fn caption(path: &str, kind: Option<PathKind>, locale: Locale) -> String {
     if kind == Some(PathKind::Folder) {
-        return "Folder".into();
+        return tr(locale, "Folder", "文件夹").into();
     }
     let ext = extension(path);
     if !ext.is_empty() {
         ext.to_uppercase()
     } else if kind == Some(PathKind::File) {
-        "File".into()
+        tr(locale, "File", "文件").into()
     } else {
         String::new()
     }
@@ -546,19 +566,21 @@ fn draw_drop_overlay(ui: &mut Ui, st: &AppState, zone: Rect, glow: f32, card: Op
     ui.c.set_alpha(base * glow);
     drop_zone(ui, card, zone, 16.0, st.accent.with_alpha(0.10), st.accent.with_alpha(0.9));
     // One centred group: Plus + label.
+    let label = drop_label(st.locale());
     let ls = TextStyle::body().weight(Weight::Semibold);
-    let tw = ui.c.measure(DROP_LABEL, &ls, zone.w).0;
+    let tw = ui.c.measure(label, &ls, zone.w).0;
     let (isz, gap) = (16.0, 6.0);
     let c = zone.center();
     let x = c.x - (isz + gap + tw) / 2.0;
     ui.c.icon(Icon::Plus, Rect::new(x, c.y - isz / 2.0, isz, isz), st.accent);
-    ui.c.text(DROP_LABEL, Rect::new(x + isz + gap, c.y - 10.0, tw + 2.0, 20.0), &ls);
+    ui.c.text(label, Rect::new(x + isz + gap, c.y - 10.0, tw + 2.0, 20.0), &ls);
     ui.c.set_alpha(base);
 }
 
 // ---------------------------------------------------------------- empty state
 
 fn draw_empty(ui: &mut Ui, st: &AppState, l: &Local, area: Rect, card: Option<(Rect, f32)>, actions: &mut Vec<Action>) {
+    let locale = st.locale();
     let g = l.glow;
     let accent = st.accent;
     // Same bottom edge as the drop overlay over a filled shelf.
@@ -566,7 +588,7 @@ fn draw_empty(ui: &mut Ui, st: &AppState, l: &Local, area: Rect, card: Option<(R
     // The Phone tile shares the row until Phone drop is open.
     let zone = if st.phone.is_none() {
         let tile = Rect::new(full.right() - PHONE_TILE_W, full.y, PHONE_TILE_W, full.h);
-        if draw_phone_tile(ui, tile, 1.0 - g, card) {
+        if draw_phone_tile(ui, locale, tile, 1.0 - g, card) {
             actions.push(Action::PhoneOpen);
         }
         Rect::new(full.x, full.y, (full.w - PHONE_TILE_W - PILL_GAP).max(0.0), full.h)
@@ -579,11 +601,15 @@ fn draw_empty(ui: &mut Ui, st: &AppState, l: &Local, area: Rect, card: Option<(R
 
     let undo_live = g < 0.5 && l.undo.as_ref().is_some_and(|(_, t)| st.now - t < UNDO_SECS);
     let (icon, title, hint) = if g >= 0.5 {
-        (Icon::Plus, DROP_LABEL, "Oyenza Studio keeps a link — the files stay where they are")
+        (Icon::Plus, drop_label(locale), tr(locale, "Oyenza Studio keeps a link — the files stay where they are", "Oyenza Studio 仅保留引用，原文件位置不变"))
     } else if undo_live {
-        (Icon::Tray, "Shelf cleared", "")
+        (Icon::Tray, tr(locale, "Shelf cleared", "暂存架已清空"), "")
     } else {
-        (Icon::Tray, "Drop files here", "Drag files or folders onto the island to keep them close")
+        (
+            Icon::Tray,
+            tr(locale, "Drop files here", "将文件拖放到此处"),
+            tr(locale, "Drag files or folders onto the island to keep them close", "将文件或文件夹拖到灵动岛以便随时取用"),
+        )
     };
     // Icon, title and hint (or the Undo pill) stacked around the zone centre.
     let c = zone.center();
@@ -591,9 +617,10 @@ fn draw_empty(ui: &mut Ui, st: &AppState, l: &Local, area: Rect, card: Option<(R
     ui.c.icon(icon, Rect::from_center(Point::new(c.x, c.y - 22.0), 26.0, 26.0), icon_col);
     ui.c.text(title, Rect::new(zone.x, c.y - 4.0, zone.w, 20.0), &TextStyle::headline().center());
     if undo_live {
-        let w = ui.pill_width("Undo", true, true);
+        let undo_label = tr(locale, "Undo", "撤销");
+        let w = ui.pill_width(undo_label, true, true);
         let r = Rect::new(c.x - w / 2.0, c.y + 18.0, w, PILL_SMALL);
-        if ui.pill(wid("shelf.undo"), r, "Undo", Some(Icon::Undo), PillStyle::UtilityAccent(accent)).clicked {
+        if ui.pill(wid("shelf.undo"), r, undo_label, Some(Icon::Undo), PillStyle::UtilityAccent(accent)).clicked {
             actions.push(Action::Undo);
         }
     } else {
@@ -661,7 +688,7 @@ pub fn next_wake(st: &AppState) -> Option<f64> {
 // ---------------------------------------------------------------- phone drop
 
 /// The Phone tile on an empty shelf; true when clicked.
-fn draw_phone_tile(ui: &mut Ui, tile: Rect, alpha: f32, card: Option<(Rect, f32)>) -> bool {
+fn draw_phone_tile(ui: &mut Ui, locale: Locale, tile: Rect, alpha: f32, card: Option<(Rect, f32)>) -> bool {
     let resp = ui.button(wid("shelf.phone.tile"), tile);
     let base = ui.c.alpha();
     ui.c.set_alpha(base * alpha);
@@ -676,19 +703,25 @@ fn draw_phone_tile(ui: &mut Ui, tile: Rect, alpha: f32, card: Option<(Rect, f32)
     let c = tile.center();
     ui.c.fill_circle(Point::new(c.x, c.y - 24.0), 18.0, Color::white(0.10));
     ui.c.icon(Icon::Phone, Rect::from_center(Point::new(c.x, c.y - 24.0), 20.0, 20.0), palette::TEXT);
-    ui.c.text("Phone drop", Rect::new(tile.x, c.y + 2.0, tile.w, 20.0), &TextStyle::headline().center());
-    ui.c.text("Send from or save to a phone", Rect::new(tile.x + 10.0, c.y + 22.0, tile.w - 20.0, 18.0), &TextStyle::footnote().color(palette::TEXT_DIM).center());
+    ui.c.text(tr(locale, "Phone Drop", "手机快传"), Rect::new(tile.x, c.y + 2.0, tile.w, 20.0), &TextStyle::headline().center());
+    ui.c.text(
+        tr(locale, "Send from or save to a phone", "与手机互传暂存架文件"),
+        Rect::new(tile.x + 10.0, c.y + 22.0, tile.w - 20.0, 18.0),
+        &TextStyle::footnote().color(palette::TEXT_DIM).center(),
+    );
     ui.c.set_alpha(base);
     resp.clicked
 }
 
 /// "IMG_1.HEIC, IMG_2.HEIC and 3 more".
-fn names_line(files: &[(String, u64)]) -> String {
-    match files {
-        [] => String::new(),
-        [a] => a.0.clone(),
-        [a, b] => format!("{} and {}", a.0, b.0),
-        [a, b, rest @ ..] => format!("{}, {} and {} more", a.0, b.0, rest.len()),
+fn names_line(files: &[(String, u64)], locale: Locale) -> String {
+    match (locale, files) {
+        (_, []) => String::new(),
+        (_, [a]) => a.0.clone(),
+        (Locale::En, [a, b]) => format!("{} and {}", a.0, b.0),
+        (Locale::ZhCn, [a, b]) => format!("{} 和 {}", a.0, b.0),
+        (Locale::En, [a, b, rest @ ..]) => format!("{}, {} and {} more", a.0, b.0, rest.len()),
+        (Locale::ZhCn, [a, b, rest @ ..]) => format!("{}、{} 等另外 {} 个", a.0, b.0, rest.len()),
     }
 }
 
@@ -705,6 +738,8 @@ fn link_host(url: &str) -> &str {
 /// The panel under the shelf while Phone drop is open: a QR code on the
 /// left (the same-Wi-Fi link, or a pairing link), what's happening on the right.
 fn draw_phone(ui: &mut Ui, st: &AppState, l: &mut Local, pd: &PhoneDrop, r: Rect, card: Option<(Rect, f32)>, actions: &mut Vec<Action>) {
+    let locale = st.locale();
+    let computer = this_computer(locale);
     drop_zone(ui, card, r, PHONE_R, Color::white(0.03), Color::white(0.12));
     let inset = (r.h - QR_BOX) / 2.0;
     let qr_r = Rect::new(r.x + inset, r.y + inset, QR_BOX, QR_BOX);
@@ -718,7 +753,11 @@ fn draw_phone(ui: &mut Ui, st: &AppState, l: &mut Local, pd: &PhoneDrop, r: Rect
             let c = qr_r.center();
             ui.c.icon(Icon::Phone, Rect::from_center(Point::new(c.x, c.y - 14.0), 26.0, 26.0), palette::TEXT_DIM);
             let n = st.paired.len();
-            ui.c.text(&format!("{n} paired"), Rect::new(qr_r.x, c.y + 10.0, qr_r.w, 20.0), &TextStyle::headline().center());
+            let paired_text = match locale {
+                Locale::En => format!("{n} paired"),
+                Locale::ZhCn => format!("已配对 {n} 台"),
+            };
+            ui.c.text(&paired_text, Rect::new(qr_r.x, c.y + 10.0, qr_r.w, 20.0), &TextStyle::headline().center());
         }
         _ => match &pd.qr {
             Some(qr) => draw_qr(ui, l, qr, &pd.url, qr_r),
@@ -760,9 +799,15 @@ fn draw_phone(ui: &mut Ui, st: &AppState, l: &mut Local, pd: &PhoneDrop, r: Rect
     };
 
     if let Some(err) = &pd.error {
-        ui.c.text("Phone drop couldn't start", title_r, &TextStyle::headline());
+        ui.c.text(tr(locale, "Phone Drop couldn't start", "手机快传无法启动"), title_r, &TextStyle::headline());
         ui.c.text(err, line(0.0), &dim);
-        match pills(ui, &[("Close", None, PillStyle::Utility, "shelf.phone.close"), ("Try again", None, PillStyle::Primary(st.accent), "shelf.phone.retry")]) {
+        match pills(
+            ui,
+            &[
+                (tr(locale, "Close", "关闭"), None, PillStyle::Utility, "shelf.phone.close"),
+                (tr(locale, "Try again", "重试"), None, PillStyle::Primary(st.accent), "shelf.phone.retry"),
+            ],
+        ) {
             Some(0) => actions.push(Action::PhoneClose),
             Some(1) => actions.push(Action::PhoneOpen),
             _ => {}
@@ -772,10 +817,20 @@ fn draw_phone(ui: &mut Ui, st: &AppState, l: &mut Local, pd: &PhoneDrop, r: Rect
 
     if let Some(ask) = &pd.ask {
         let n = ask.files.len();
-        ui.c.text(&format!("{} wants to send {}", ask.from, plural(n, "file", "files")), title_r, &TextStyle::headline());
-        ui.c.text(&names_line(&ask.files), line(0.0), &dim);
+        let heading = match locale {
+            Locale::En => format!("{} wants to send {}", ask.from, plural(n, "file", "files")),
+            Locale::ZhCn => format!("{} 请求发送 {} 个文件", ask.from, n),
+        };
+        ui.c.text(&heading, title_r, &TextStyle::headline());
+        ui.c.text(&names_line(&ask.files, locale), line(0.0), &dim);
         ui.c.text(&fmt_bytes(ask.total), line(1.0), &dim);
-        match pills(ui, &[("Accept", Some(Icon::Check), PillStyle::Primary(palette::GREEN), "shelf.phone.accept"), ("Decline", None, PillStyle::Utility, "shelf.phone.decline")]) {
+        match pills(
+            ui,
+            &[
+                (tr(locale, "Accept", "接收"), Some(Icon::Check), PillStyle::Primary(palette::GREEN), "shelf.phone.accept"),
+                (tr(locale, "Decline", "拒绝"), None, PillStyle::Utility, "shelf.phone.decline"),
+            ],
+        ) {
             Some(0) => actions.push(Action::PhoneAnswer(ask.id, true)),
             Some(1) => actions.push(Action::PhoneAnswer(ask.id, false)),
             _ => {}
@@ -784,20 +839,29 @@ fn draw_phone(ui: &mut Ui, st: &AppState, l: &mut Local, pd: &PhoneDrop, r: Rect
     }
 
     if let Some(t) = &pd.transfer {
-        ui.c.text(&format!("Receiving from {}", t.from), title_r, &TextStyle::headline());
-        let detail = if t.files > 1 {
-            format!("File {} of {} · {} of {}", (t.file + 1).min(t.files), t.files, fmt_bytes(t.done), fmt_bytes(t.total))
-        } else {
-            format!("{} of {}", fmt_bytes(t.done), fmt_bytes(t.total))
+        let heading = match locale {
+            Locale::En => format!("Receiving from {}", t.from),
+            Locale::ZhCn => format!("正在接收来自 {} 的文件", t.from),
+        };
+        ui.c.text(&heading, title_r, &TextStyle::headline());
+        let detail = match (locale, t.files > 1) {
+            (Locale::En, true) => format!("File {} of {} \u{b7} {} of {}", (t.file + 1).min(t.files), t.files, fmt_bytes(t.done), fmt_bytes(t.total)),
+            (Locale::En, false) => format!("{} of {}", fmt_bytes(t.done), fmt_bytes(t.total)),
+            (Locale::ZhCn, true) => format!("第 {}/{} 个文件 \u{b7} {} / {}", (t.file + 1).min(t.files), t.files, fmt_bytes(t.done), fmt_bytes(t.total)),
+            (Locale::ZhCn, false) => format!("{} / {}", fmt_bytes(t.done), fmt_bytes(t.total)),
         };
         ui.c.text(&detail, line(0.0), &dim);
         let frac = if t.total > 0 { (t.done as f64 / t.total as f64) as f32 } else { 1.0 };
         ui.progress_bar(wid("shelf.phone.progress"), Rect::new(x, line(1.0).y + 8.0, w, 4.0), frac, palette::GREEN, false);
-        if pills(ui, &[("Stop", None, PillStyle::Utility, "shelf.phone.stop")]) == Some(0) {
+        if pills(ui, &[(tr(locale, "Stop", "停止"), None, PillStyle::Utility, "shelf.phone.stop")]) == Some(0) {
             actions.push(Action::PhoneClose);
         }
         return;
     }
+
+    let done_label = tr(locale, "Done", "完成");
+    let back_label = tr(locale, "Back", "返回");
+    let pair_phone_label = tr(locale, "Pair a phone", "配对手机");
 
     match view {
         PhoneView::Pairing { until, .. } => {
@@ -805,18 +869,32 @@ fn draw_phone(ui: &mut Ui, st: &AppState, l: &mut Local, pd: &PhoneDrop, r: Rect
                 actions.push(Action::Pair(PairCmd::Back));
                 return;
             }
-            ui.c.text("Scan to pair a phone", title_r, &TextStyle::headline());
-            ui.c.text(&format!("Then it can send to {THIS_COMPUTER} from any network."), line(0.0), &dim);
+            ui.c.text(tr(locale, "Scan to pair a phone", "扫码配对手机（跨网快传）"), title_r, &TextStyle::headline());
+            let pair_sub = match locale {
+                Locale::En => format!("Then it can send to {computer} from any network."),
+                Locale::ZhCn => format!("配对后即可从任意网络向{computer}跨网快传。"),
+            };
+            ui.c.text(&pair_sub, line(0.0), &dim);
             let second = if st.pair_server == Some(false) {
-                format!("Can't reach {} right now. Check the internet.", pairing_host())
+                match locale {
+                    Locale::En => format!("Can't reach {} right now. Check the internet.", pairing_host()),
+                    Locale::ZhCn => format!("暂时无法连接 {}，请检查网络。", pairing_host()),
+                }
             } else {
                 let mins = ((until - now) / 60.0).ceil().max(1.0) as u32;
-                format!("Use the camera. The code works for {} more {}.", mins, if mins == 1 { "minute" } else { "minutes" })
+                match locale {
+                    Locale::En => format!("Use the camera. The code works for {} more {}.", mins, if mins == 1 { "minute" } else { "minutes" }),
+                    Locale::ZhCn => format!("请用手机相机扫描，配对码有效期剩余 {mins} 分钟。"),
+                }
             };
             ui.c.text(&second, line(1.0), &dim);
-            let cw = caption_w(ui, &[("Done", false), ("Back", false)]);
-            ui.c.text(&format!("Pairing link · {}", pairing_host()), Rect::new(x, pills_y + 7.0, cw, 16.0), &small);
-            match pills(ui, &[("Done", None, PillStyle::Utility, "shelf.pair.done"), ("Back", None, PillStyle::Utility, "shelf.pair.back")]) {
+            let cw = caption_w(ui, &[(done_label, false), (back_label, false)]);
+            let link_cap = match locale {
+                Locale::En => format!("Pairing link \u{b7} {}", pairing_host()),
+                Locale::ZhCn => format!("配对链接 \u{b7} {}", pairing_host()),
+            };
+            ui.c.text(&link_cap, Rect::new(x, pills_y + 7.0, cw, 16.0), &small);
+            match pills(ui, &[(done_label, None, PillStyle::Utility, "shelf.pair.done"), (back_label, None, PillStyle::Utility, "shelf.pair.back")]) {
                 Some(0) => actions.push(Action::PhoneClose),
                 Some(1) => actions.push(Action::Pair(PairCmd::Back)),
                 _ => {}
@@ -824,8 +902,12 @@ fn draw_phone(ui: &mut Ui, st: &AppState, l: &mut Local, pd: &PhoneDrop, r: Rect
             return;
         }
         PhoneView::Paired => {
-            let list = [("Done", None, PillStyle::Utility, "shelf.pair.done"), ("Back", None, PillStyle::Utility, "shelf.pair.back"), ("Pair a phone", Some(Icon::Phone), PillStyle::Utility, "shelf.pair.another")];
-            let cw = caption_w(ui, &[("Done", false), ("Back", false), ("Pair a phone", true)]);
+            let list = [
+                (done_label, None, PillStyle::Utility, "shelf.pair.done"),
+                (back_label, None, PillStyle::Utility, "shelf.pair.back"),
+                (pair_phone_label, Some(Icon::Phone), PillStyle::Utility, "shelf.pair.another"),
+            ];
+            let cw = caption_w(ui, &[(done_label, false), (back_label, false), (pair_phone_label, true)]);
             draw_paired_list(ui, st, x, w, r, pills_y, cw, actions);
             match pills(ui, &list) {
                 Some(0) => actions.push(Action::PhoneClose),
@@ -850,34 +932,53 @@ fn draw_phone(ui: &mut Ui, st: &AppState, l: &mut Local, pd: &PhoneDrop, r: Rect
             ui.c.text(text, Rect::new(x + ix, title_r.y, w - ix, title_r.h), &TextStyle::headline().color(color));
             let next = match (&pd.outcome_line, &pd.visitor) {
                 (Some(line), _) => line.clone(),
-                (None, Some(v)) => format!("{v} can send more from the same page."),
-                (None, None) => "Scan the code with your phone's camera.".to_string(),
+                (None, Some(v)) => match locale {
+                    Locale::En => format!("{v} can send more from the same page."),
+                    Locale::ZhCn => format!("{v} 可在同一页面继续发送。"),
+                },
+                (None, None) => tr(locale, "Scan the code with your phone's camera.", "请用手机相机扫描二维码。").to_string(),
             };
             ui.c.text(&next, line(0.0), &dim);
         }
         None => match &pd.visitor {
             Some(v) => {
-                ui.c.text(&format!("{v} is connected"), title_r, &TextStyle::headline());
-                ui.c.text("Pick photos or files on the phone and tap Send.", line(0.0), &dim);
-                ui.c.text("Files on the Shelf can be saved from the phone.", line(1.0), &dim);
+                let conn = match locale {
+                    Locale::En => format!("{v} is connected"),
+                    Locale::ZhCn => format!("{v} 已连接"),
+                };
+                ui.c.text(&conn, title_r, &TextStyle::headline());
+                ui.c.text(tr(locale, "Pick photos or files on the phone and tap Send.", "在手机上选择照片或文件后点击发送。"), line(0.0), &dim);
+                ui.c.text(tr(locale, "Files on the Shelf can be saved from the phone.", "手机端也可直接保存暂存架中的文件。"), line(1.0), &dim);
             }
             None => {
-                ui.c.text("Scan with your phone's camera", title_r, &TextStyle::headline());
-                ui.c.text(&format!("Your phone needs the same Wi-Fi as {THIS_COMPUTER}."), line(0.0), &dim);
-                ui.c.text(ALLOW_HINT, line(1.0), &dim);
+                ui.c.text(tr(locale, "Scan with your phone's camera", "用手机相机扫描二维码"), title_r, &TextStyle::headline());
+                let wifi = match locale {
+                    Locale::En => format!("Your phone needs the same Wi-Fi as {computer}."),
+                    Locale::ZhCn => format!("手机需与{computer}连接同一 Wi-Fi。"),
+                };
+                ui.c.text(&wifi, line(0.0), &dim);
+                ui.c.text(allow_hint(locale), line(1.0), &dim);
             }
         },
     }
     // One pill per meaning: pair the first phone, or see the paired ones
     // (that list has its own Pair a phone).
-    let (pair_label, pair_icon, pair_cmd) = if st.paired.is_empty() { ("Pair a phone", Some(Icon::Phone), PairCmd::Begin) } else { ("Paired phones", None, PairCmd::List) };
+    let (pair_label, pair_icon, pair_cmd) = if st.paired.is_empty() {
+        (pair_phone_label, Some(Icon::Phone), PairCmd::Begin)
+    } else {
+        (tr(locale, "Paired phones", "已配对手机"), None, PairCmd::List)
+    };
     let n = if PAIRING { 2 } else { 1 };
     let host = link_host(&pd.url);
     if !host.is_empty() {
-        let cw = caption_w(ui, &[("Done", false), (pair_label, pair_icon.is_some())][..n]);
-        ui.c.text(&format!("This session's link · {host}"), Rect::new(x, pills_y + 7.0, cw, 16.0), &small);
+        let cw = caption_w(ui, &[(done_label, false), (pair_label, pair_icon.is_some())][..n]);
+        let session_cap = match locale {
+            Locale::En => format!("This session's link \u{b7} {host}"),
+            Locale::ZhCn => format!("本次会话链接 \u{b7} {host}"),
+        };
+        ui.c.text(&session_cap, Rect::new(x, pills_y + 7.0, cw, 16.0), &small);
     }
-    match pills(ui, &[("Done", None, PillStyle::Utility, "shelf.phone.done"), (pair_label, pair_icon, PillStyle::Utility, "shelf.pair.open")][..n]) {
+    match pills(ui, &[(done_label, None, PillStyle::Utility, "shelf.phone.done"), (pair_label, pair_icon, PillStyle::Utility, "shelf.pair.open")][..n]) {
         Some(0) => actions.push(Action::PhoneClose),
         Some(1) => actions.push(Action::Pair(pair_cmd)),
         _ => {}
@@ -897,21 +998,28 @@ const ROW_H: f32 = 30.0;
 /// The paired phones, most recently used first, each with Remove.
 #[allow(clippy::too_many_arguments)]
 fn draw_paired_list(ui: &mut Ui, st: &AppState, x: f32, w: f32, r: Rect, pills_y: f32, caption_w: f32, actions: &mut Vec<Action>) {
+    let locale = st.locale();
+    let computer = this_computer(locale);
     let dim = TextStyle::footnote().color(palette::TEXT_DIM);
     if st.paired.is_empty() {
-        ui.c.text("No phone is paired", Rect::new(x, r.y + 18.0, w, 20.0), &TextStyle::headline());
-        ui.c.text(&format!("Pair a phone, and it can send to {THIS_COMPUTER} from any network."), Rect::new(x, r.y + 44.0, w, 18.0), &dim);
+        ui.c.text(tr(locale, "No phone is paired", "尚未配对手机"), Rect::new(x, r.y + 18.0, w, 20.0), &TextStyle::headline());
+        let note = match locale {
+            Locale::En => format!("Pair a phone, and it can send to {computer} from any network."),
+            Locale::ZhCn => format!("配对手机后，即可从任意网络向{computer}跨网快传。"),
+        };
+        ui.c.text(&note, Rect::new(x, r.y + 44.0, w, 18.0), &dim);
         return;
     }
     let unix = st.unix;
+    let remove_label = tr(locale, "Remove", "移除");
     for (i, p) in st.paired.iter().take(LIST_ROWS).enumerate() {
         let y = r.y + 12.0 + i as f32 * ROW_H;
-        let remove_w = ui.pill_width("Remove", false, true).max(72.0);
+        let remove_w = ui.pill_width(remove_label, false, true).max(72.0);
         let remove_r = Rect::new(x + w - remove_w, y + (ROW_H - PILL_SMALL) / 2.0 - 2.0, remove_w, PILL_SMALL);
-        if ui.pill(wid(&format!("shelf.pair.remove.{}", short(&p.room))), remove_r, "Remove", None, PillStyle::Utility).clicked {
+        if ui.pill(wid(&format!("shelf.pair.remove.{}", short(&p.room))), remove_r, remove_label, None, PillStyle::Utility).clicked {
             actions.push(Action::Pair(PairCmd::Remove(p.room.clone())));
         }
-        let seen = last_seen(unix, p);
+        let seen = last_seen(unix, p, locale);
         let sw = ui.c.measure(&seen, &dim, 200.0).0 + 4.0;
         let seen_r = Rect::new(remove_r.x - 12.0 - sw, y + 4.0, sw, 20.0);
         ui.c.text(&seen, seen_r, &dim);
@@ -920,7 +1028,11 @@ fn draw_paired_list(ui: &mut Ui, st: &AppState, x: f32, w: f32, r: Rect, pills_y
     let more = st.paired.len().saturating_sub(LIST_ROWS);
     if more > 0 {
         let small = TextStyle::caption().color(palette::TEXT_FAINT);
-        ui.c.text(&format!("+{more} used less recently"), Rect::new(x, pills_y + 7.0, caption_w, 16.0), &small);
+        let more_text = match locale {
+            Locale::En => format!("+{more} used less recently"),
+            Locale::ZhCn => format!("另有 {more} 台较早使用"),
+        };
+        ui.c.text(&more_text, Rect::new(x, pills_y + 7.0, caption_w, 16.0), &small);
     }
 }
 
@@ -929,17 +1041,22 @@ fn short(room: &str) -> &str {
 }
 
 /// "Last seen 5 min ago" and the like.
-fn last_seen(unix: i64, p: &PairedPhone) -> String {
+fn last_seen(unix: i64, p: &PairedPhone, locale: Locale) -> String {
     if p.seen <= 0 {
-        return "Not used yet".into();
+        return tr(locale, "Not used yet", "尚未使用").into();
     }
     let s = (unix - p.seen).max(0);
-    match s {
-        0..=59 => "Seen just now".into(),
-        60..=3599 => format!("Seen {} min ago", s / 60),
-        3600..=86_399 => format!("Seen {} h ago", s / 3600),
-        86_400..=172_799 => "Seen yesterday".into(),
-        _ => format!("Seen {} days ago", s / 86_400),
+    match (locale, s) {
+        (Locale::En, 0..=59) => "Seen just now".into(),
+        (Locale::En, 60..=3599) => format!("Seen {} min ago", s / 60),
+        (Locale::En, 3600..=86_399) => format!("Seen {} h ago", s / 3600),
+        (Locale::En, 86_400..=172_799) => "Seen yesterday".into(),
+        (Locale::En, _) => format!("Seen {} days ago", s / 86_400),
+        (Locale::ZhCn, 0..=59) => "刚刚使用".into(),
+        (Locale::ZhCn, 60..=3599) => format!("{} 分钟前", s / 60),
+        (Locale::ZhCn, 3600..=86_399) => format!("{} 小时前", s / 3600),
+        (Locale::ZhCn, 86_400..=172_799) => "昨天".into(),
+        (Locale::ZhCn, _) => format!("{} 天前", s / 86_400),
     }
 }
 
@@ -999,4 +1116,25 @@ fn qr_image(l: &mut Local, qr: &QrMatrix, url: &str, box_px: u32, module_px: u32
     let img = ImageData::new(box_px, box_px, px);
     l.qr_img = Some((url.to_string(), box_px, module_px, img.clone()));
     img
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bilingual_shelf_and_phone_drop_copy_follows_glossary() {
+        assert_eq!(drop_label(Locale::En), "Drop to add to Shelf");
+        assert_eq!(drop_label(Locale::ZhCn), "松开以添加到暂存架");
+        assert_eq!(caption("/tmp/dir", Some(PathKind::Folder), Locale::En), "Folder");
+        assert_eq!(caption("/tmp/dir", Some(PathKind::Folder), Locale::ZhCn), "文件夹");
+        assert_eq!(caption("/tmp/noext", Some(PathKind::File), Locale::ZhCn), "文件");
+        let files = vec![("a.png".into(), 10), ("b.png".into(), 20), ("c.png".into(), 30)];
+        assert_eq!(names_line(&files, Locale::En), "a.png, b.png and 1 more");
+        assert_eq!(names_line(&files, Locale::ZhCn), "a.png、b.png 等另外 1 个");
+        let phone = PairedPhone { room: "r".into(), name: "iPhone".into(), seen: 100 };
+        assert_eq!(last_seen(130, &phone, Locale::En), "Seen just now");
+        assert_eq!(last_seen(130, &phone, Locale::ZhCn), "刚刚使用");
+        assert_eq!(last_seen(400, &phone, Locale::ZhCn), "5 分钟前");
+    }
 }

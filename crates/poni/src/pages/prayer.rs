@@ -23,6 +23,7 @@ use crate::state::{AppState, CityFile, Locate};
 use crate::ui::{wid, wid_n, PillStyle, Ui, PILL_SMALL};
 use poni_core::geom::{palette, Color, Point, Rect};
 use poni_core::hijri;
+use poni_core::i18n::{tr, Locale};
 use poni_core::prayer::{self, world, DayTimes, Method, Place, Prayer, PrayerMoment, Site, World};
 use poni_core::settings::{PrayerFollow, PrayerSound};
 use poni_core::svgpath::Seg;
@@ -96,10 +97,23 @@ const FOLLOWS: [(PrayerFollow, &str); 2] = [(PrayerFollow::Kemenag, "Kemenag"), 
 /// Where location is allowed for Oyenza Studio: System Settings › Privacy &
 /// Security › Location Services.
 const LOCATION_SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices";
-/// The picker's line when location is off, or when the system couldn't say.
-const DENIED_HINT: &str = "Location Services is off for Oyenza Studio. Turn it on to find your place, or type it.";
-const UNKNOWN_HINT: &str = "macOS couldn't tell where this Mac is. Type your city.";
-const SOUNDS: [(PrayerSound, &str); 3] = [(PrayerSound::Adzan, "Adzan"), (PrayerSound::Tone, "Tone"), (PrayerSound::Silent, "Silent")];
+const SOUNDS: [PrayerSound; 3] = [PrayerSound::Adzan, PrayerSound::Tone, PrayerSound::Silent];
+
+fn sound_name(s: PrayerSound, locale: Locale) -> &'static str {
+    match s {
+        PrayerSound::Adzan => tr(locale, "Adzan", "宣礼声"),
+        PrayerSound::Tone => tr(locale, "Tone", "提示音"),
+        PrayerSound::Silent => tr(locale, "Silent", "静音"),
+    }
+}
+
+fn denied_hint(locale: Locale) -> &'static str {
+    tr(locale, "Location Services is off for Oyenza Studio. Turn it on to find your place, or type it.", "未为 Oyenza Studio 开启定位服务，请开启或手动输入城市。")
+}
+
+fn unknown_hint(locale: Locale) -> &'static str {
+    tr(locale, "macOS couldn't tell where this Mac is. Type your city.", "macOS 无法确定此 Mac 的位置，请手动输入城市。")
+}
 
 pub fn height(_st: &AppState) -> f32 {
     HEIGHT
@@ -118,15 +132,23 @@ pub fn next_wake(st: &AppState) -> Option<f64> {
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let locale = st.locale();
     if st.prayer.picking {
         picker(ui, st, area);
         return;
     }
     let Some(site) = st.prayer_site() else {
-        super::empty_state(ui, area, Icon::Moon, "No place yet", "Pick your city to see its times");
-        let w = ui.pill_width("Pick a place", false, true);
+        super::empty_state(
+            ui,
+            area,
+            Icon::Moon,
+            tr(locale, "No place yet", "尚未选择城市"),
+            tr(locale, "Pick your city to see its times", "选择所在城市以查看礼拜时间"),
+        );
+        let pick_label = tr(locale, "Pick a place", "选择城市");
+        let w = ui.pill_width(pick_label, false, true);
         let r = Rect::new(area.center().x - w / 2.0, area.bottom() - PILL_SMALL, w, PILL_SMALL);
-        if ui.pill(wid("prayer.pick"), r, "Pick a place", None, PillStyle::Utility).clicked {
+        if ui.pill(wid("prayer.pick"), r, pick_label, None, PillStyle::Utility).clicked {
             st.prayer.picking = true;
         }
         return;
@@ -148,7 +170,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         ui.c.text(&count, Rect::new(x, area.y + COUNT_Y, cw + 2.0, COUNT_H), &cs);
         let ax = x + cw + AT_GAP;
         let aw = (x + left_w - ax).max(0.0);
-        let when = if n.day > day { "tomorrow" } else { "today" };
+        let when = if n.day > day { tr(locale, "tomorrow", "明天") } else { tr(locale, "today", "今天") };
         ui.c.text(&site.hhmm(n.at), Rect::new(ax, area.y + COUNT_Y + 2.0, aw, 19.0), &TextStyle::headline().tabular());
         ui.c.text(when, Rect::new(ax, area.y + COUNT_Y + 21.0, aw, 15.0), &TextStyle::caption().color(palette::TEXT_DIM));
     }
@@ -169,7 +191,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let arc = Rect::new(gx, area.y, area.right() - gx, FOOT_Y);
     let place_pt = st.prayer.place.as_ref().map(|p| (p.lat, p.lng)).unwrap_or_default();
     let q = prayer::qibla(place_pt.0, place_pt.1);
-    let info = format!("Imsak {} \u{b7} Terbit {} \u{b7} Qibla {q:.0}\u{b0} {}", site.hhmm(times.imsak), site.hhmm(times.terbit), compass(q));
+    let info = match locale {
+        Locale::En => format!("Imsak {} \u{b7} Terbit {} \u{b7} Qibla {q:.0}\u{b0} {}", site.hhmm(times.imsak), site.hhmm(times.terbit), compass(q)),
+        Locale::ZhCn => format!("封斋 {} \u{b7} 日出 {} \u{b7} 朝向 {q:.0}\u{b0} {}", site.hhmm(times.imsak), site.hhmm(times.terbit), compass(q)),
+    };
     let info_style = TextStyle::caption().color(palette::TEXT_DIM);
     // Today's Hijri date at the arc's left, by the calendar followed. Where
     // the row is short, the qibla's compass point goes first, then the date.
@@ -193,25 +218,27 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     // what plays at prayer time, and the countdown before it.
     let fy = area.y + FOOT_Y;
     let py = fy + (FOOT_H - PILL_SMALL) / 2.0;
-    let change_w = ui.pill_width("Change place", false, true);
-    if ui.pill(wid("prayer.change"), Rect::new(x, py, change_w, PILL_SMALL), "Change place", None, PillStyle::Utility).clicked {
+    let change_label = tr(locale, "Change place", "切换城市");
+    let change_w = ui.pill_width(change_label, false, true);
+    if ui.pill(wid("prayer.change"), Rect::new(x, py, change_w, PILL_SMALL), change_label, None, PillStyle::Utility).clicked {
         st.prayer.picking = true;
         st.prayer.query.clear();
     }
-    let read_w = ui.pill_width("Read Quran", true, true);
-    if ui.pill(wid("prayer.quran"), Rect::new(x + change_w + 8.0, py, read_w, PILL_SMALL), "Read Quran", Some(Icon::Open), PillStyle::Utility).clicked {
+    let read_label = tr(locale, "Read Quran", "阅读古兰经");
+    let read_w = ui.pill_width(read_label, true, true);
+    if ui.pill(wid("prayer.quran"), Rect::new(x + change_w + 8.0, py, read_w, PILL_SMALL), read_label, Some(Icon::Open), PillStyle::Utility).clicked {
         st.cmd(Command::OpenUrl(QURAN.into()));
     }
 
-    let names = SOUNDS.map(|s| s.1);
-    let sel = SOUNDS.iter().position(|s| s.0 == st.settings.prayer.sound).unwrap_or(1);
+    let names = SOUNDS.map(|s| sound_name(s, locale));
+    let sel = SOUNDS.iter().position(|&s| s == st.settings.prayer.sound).unwrap_or(1);
     // Never over the two pills when the column narrows.
     let sx = gx.max(x + change_w + 8.0 + read_w + COL_GAP);
     if let Some(i) = super::settings::picker(ui, "prayer.sound", sx, fy + 2.0, 24.0, &names, sel) {
-        st.settings.prayer.sound = SOUNDS[i].0;
+        st.settings.prayer.sound = SOUNDS[i];
         st.cmd(Command::SaveSettings);
     }
-    let before = "10 min before";
+    let before = tr(locale, "10 min before", "提前 10 分钟");
     let bw = ui.c.measure(before, &TextStyle::body(), 200.0).0.ceil() + 10.0 + 30.0;
     let on = st.settings.prayer.remind_before_min > 0;
     if super::settings::switch_row(ui, wid("prayer.before"), Rect::new(area.right() - bw, fy, bw, FOOT_H), before, Some(on), accent) {
@@ -351,34 +378,41 @@ fn method_tag(site: &Site, hanafi: bool) -> Option<String> {
 
 /// How the place was chosen, under its name.
 fn place_line(st: &AppState) -> String {
+    let locale = st.locale();
     let p = &st.prayer;
     if st.settings.prayer.follow_location {
         match p.locate {
-            Locate::Found { km } if km > 30.0 => format!("Nearest to you, {km:.0} km away"),
-            Locate::Found { .. } => "From your location".into(),
-            Locate::Asking => "Finding your location".into(),
-            Locate::Denied if p.suggested => "Location is off: from your time zone".into(),
-            _ if p.suggested => "From your time zone".into(),
-            _ => "Your last location".into(),
+            Locate::Found { km } if km > 30.0 => match locale {
+                Locale::En => format!("Nearest to you, {km:.0} km away"),
+                Locale::ZhCn => format!("距你最近，约 {km:.0} 公里"),
+            },
+            Locate::Found { .. } => tr(locale, "From your location", "来自当前定位").into(),
+            Locate::Asking => tr(locale, "Finding your location", "正在定位").into(),
+            Locate::Denied if p.suggested => tr(locale, "Location is off: from your time zone", "定位未开启：按时区推测").into(),
+            _ if p.suggested => tr(locale, "From your time zone", "按时区推测").into(),
+            _ => tr(locale, "Your last location", "上次定位").into(),
         }
     } else if p.suggested {
-        "From your time zone".into()
+        tr(locale, "From your time zone", "按时区推测").into()
     } else {
-        "Picked by you".into()
+        tr(locale, "Picked by you", "手动选择").into()
     }
 }
 
 // ---------------------------------------------------------------- picker
 
 fn picker(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let locale = st.locale();
     let accent = st.accent;
-    let done_w = ui.pill_width("Done", false, true);
+    let done_label = tr(locale, "Done", "完成");
+    let done_w = ui.pill_width(done_label, false, true);
     let done = Rect::new(area.right() - done_w, area.y + (SEARCH_H - PILL_SMALL) / 2.0, done_w, PILL_SMALL);
-    let loc_label = "Use my location";
+    let loc_label = tr(locale, "Use my location", "使用当前定位");
     let loc_w = ui.pill_width(loc_label, true, true);
     let loc = Rect::new(done.x - 8.0 - loc_w, done.y, loc_w, PILL_SMALL);
     let input = Rect::new(area.x, area.y, loc.x - 12.0 - area.x, SEARCH_H);
-    let resp = ui.text_input_row(wid("prayer.search"), input, &mut st.prayer.query, "Type a city, like Bandung or London", 40, accent, Some(Icon::Moon));
+    let placeholder = tr(locale, "Type a city, like Bandung or London", "输入城市名，如 Bandung 或 London");
+    let resp = ui.text_input_row(wid("prayer.search"), input, &mut st.prayer.query, placeholder, 40, accent, Some(Icon::Moon));
     // Cities abroad come from the website: the file of the first two letters
     // typed, asked for once while the picker is open.
     let file = world::file_for(&world::fold(&st.prayer.query));
@@ -420,7 +454,7 @@ fn picker(ui: &mut Ui, st: &mut AppState, area: Rect) {
         close(st);
         return;
     }
-    if ui.pill(wid("prayer.done"), done, "Done", None, PillStyle::Utility).clicked || resp.cancelled {
+    if ui.pill(wid("prayer.done"), done, done_label, None, PillStyle::Utility).clicked || resp.cancelled {
         close(st);
         return;
     }
@@ -428,17 +462,18 @@ fn picker(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let top = area.y + SEARCH_H + 12.0;
     if st.prayer.query.trim().is_empty() {
         let hint = match st.prayer.locate {
-            Locate::Denied => DENIED_HINT,
-            Locate::Unknown => UNKNOWN_HINT,
-            Locate::Far { .. } => "No city in the list is near you. Type the nearest one.",
-            Locate::Offline => "Couldn't look up the cities near you. Type yours, or try again online.",
-            _ => "Every kab/kota in Kemenag's schedule, and cities all over the world from GeoNames.",
+            Locate::Denied => denied_hint(locale),
+            Locate::Unknown => unknown_hint(locale),
+            Locate::Far { .. } => tr(locale, "No city in the list is near you. Type the nearest one.", "附近未找到收录城市，请输入最近的城市。"),
+            Locate::Offline => tr(locale, "Couldn't look up the cities near you. Type yours, or try again online.", "无法获取附近城市列表，请手动输入或联网后重试。"),
+            _ => tr(locale, "Every kab/kota in Kemenag's schedule, and cities all over the world from GeoNames.", "包含 Kemenag 全部地区及 GeoNames 全球城市。"),
         };
         ui.c.text(hint, Rect::new(area.x, top, area.w, 18.0), &TextStyle::footnote().color(palette::TEXT_DIM));
         if st.prayer.locate == Locate::Denied {
-            let w = ui.pill_width("Location settings", true, true);
+            let loc_settings = tr(locale, "Location settings", "定位设置");
+            let w = ui.pill_width(loc_settings, true, true);
             let r = Rect::new(area.x, top + 26.0, w, PILL_SMALL);
-            if ui.pill(wid("prayer.location-settings"), r, "Location settings", Some(Icon::Open), PillStyle::Utility).clicked {
+            if ui.pill(wid("prayer.location-settings"), r, loc_settings, Some(Icon::Open), PillStyle::Utility).clicked {
                 st.cmd(Command::OpenUrl(LOCATION_SETTINGS.into()));
             }
         }
@@ -447,9 +482,9 @@ fn picker(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     if count == 0 {
         let line = match city_file {
-            Some(CityFile::Asking) => "Looking up cities\u{2026}",
-            Some(CityFile::Failed) => "Couldn't reach the city list. Check the connection and type again.",
-            _ => "No city with that name",
+            Some(CityFile::Asking) => tr(locale, "Looking up cities\u{2026}", "正在搜索城市\u{2026}"),
+            Some(CityFile::Failed) => tr(locale, "Couldn't reach the city list. Check the connection and type again.", "无法获取城市列表，请检查网络后重新输入。"),
+            _ => tr(locale, "No city with that name", "未找到匹配的城市"),
         };
         ui.c.text(line, Rect::new(area.x, top, area.w, 18.0), &TextStyle::footnote().color(palette::TEXT_DIM));
         return;
@@ -482,7 +517,8 @@ fn picker(ui: &mut Ui, st: &mut AppState, area: Rect) {
 /// Whose times and Hijri dates: Kemenag's or Muhammadiyah's (KHGT), with a
 /// line on what the choice changes.
 fn follow_row(ui: &mut Ui, st: &mut AppState, r: Rect) {
-    let label = "Times and Hijri dates";
+    let locale = st.locale();
+    let label = tr(locale, "Times and Hijri dates", "历法与时刻标准");
     let ls = TextStyle::body();
     let lw = ui.c.measure(label, &ls, r.w).0.ceil();
     ui.c.text(label, Rect::new(r.x, r.y, lw + 2.0, r.h), &ls);
@@ -494,8 +530,8 @@ fn follow_row(ui: &mut Ui, st: &mut AppState, r: Rect) {
         st.cmd(Command::SaveSettings);
     }
     let note = match st.settings.prayer.follow {
-        PrayerFollow::Kemenag => "Kemenag's times, the isbat's dates",
-        PrayerFollow::Muhammadiyah => "Majelis Tarjih's times, KHGT dates",
+        PrayerFollow::Kemenag => tr(locale, "Kemenag's times, the isbat's dates", "Kemenag 时刻与伊历日期"),
+        PrayerFollow::Muhammadiyah => tr(locale, "Majelis Tarjih's times, KHGT dates", "Majelis Tarjih 时刻与 KHGT 日期"),
     };
     let nx = px + super::settings::picker_width(ui, &names) + 12.0;
     if nx + 120.0 < r.right() {
@@ -617,7 +653,15 @@ fn settle(st: &mut AppState, nearest: Option<(Place, f64)>) {
 
 /// The prayers' names as the island says them (`It's time for Ashar`).
 pub fn moment_title(p: Prayer) -> String {
-    format!("It's time for {}", p.name())
+    moment_title_for(p, Locale::En)
+}
+
+/// Localized variant of [`moment_title`].
+pub fn moment_title_for(p: Prayer, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("It's time for {}", p.name()),
+        Locale::ZhCn => format!("{} 礼拜时间到了", p.name()),
+    }
 }
 
 #[cfg(test)]
@@ -671,5 +715,14 @@ mod tests {
         assert_eq!(compass(0.0), "N");
         assert_eq!(compass(359.0), "N");
         assert_eq!(compass(90.0), "E");
+    }
+
+    #[test]
+    fn bilingual_prayer_labels_and_moment_title() {
+        assert_eq!(sound_name(PrayerSound::Adzan, Locale::En), "Adzan");
+        assert_eq!(sound_name(PrayerSound::Adzan, Locale::ZhCn), "宣礼声");
+        assert_eq!(sound_name(PrayerSound::Silent, Locale::ZhCn), "静音");
+        assert_eq!(moment_title_for(Prayer::Ashar, Locale::En), "It's time for Ashar");
+        assert_eq!(moment_title_for(Prayer::Ashar, Locale::ZhCn), "Ashar 礼拜时间到了");
     }
 }

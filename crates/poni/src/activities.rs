@@ -16,6 +16,7 @@ use crate::ui::{wid, PillStyle, Ui, PILL_SMALL};
 use poni_core::datetime::{fmt_clock, fmt_countdown};
 use poni_core::frames::fmt_fps;
 use poni_core::geom::{clamp01, palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 use poni_core::pomodoro::Phase;
 use poni_core::settings::IdleStyle;
 use poni_core::sysmon::fmt_pct;
@@ -590,7 +591,10 @@ fn draw_activity(ui: &mut Ui, st: &mut AppState, a: Activity, body: Rect) {
             let Some((prayer, left)) = prayer_countdown(st) else { return };
             let col = st.accent;
             ui.c.icon(Icon::Moon, Rect::new(body.x + 14.0, cy - 8.0, 16.0, 16.0), col);
-            let text = format!("{} {left} min", prayer.name());
+            let text = match st.locale() {
+                Locale::En => format!("{} {left} min", prayer.name()),
+                Locale::ZhCn => format!("{} {left} 分钟", prayer.name()),
+            };
             let ts = TextStyle::body().weight(Weight::Semibold).tabular().color(col).right();
             let end = draw_prayer_ok(ui, body);
             ui.c.text(&text, Rect::new(body.x + 36.0, body.y, end - body.x - 36.0, body.h), &ts);
@@ -709,6 +713,7 @@ fn draw_game(ui: &mut Ui, st: &AppState, body: Rect) {
 }
 
 fn draw_hud(ui: &mut Ui, st: &mut AppState, body: Rect) {
+    let locale = st.locale();
     let Some(hud) = st.hud.clone() else { return };
     let cy = body.center().y;
     let icon_r = Rect::new(body.x + 16.0, cy - 10.0, 20.0, 20.0);
@@ -744,18 +749,22 @@ fn draw_hud(ui: &mut Ui, st: &mut AppState, body: Rect) {
                 };
                 ui.c.fill_rrect(Rect::new(bar.x, bar.y, (bar.w * shown).max(6.0), bar.h), 3.0, level);
             }
-            let pct = if muted { "Muted".to_string() } else { format!("{}%", (level * 100.0).round() as i32) };
+            let pct = if muted { tr(locale, "Muted", "已静音").to_string() } else { format!("{}%", (level * 100.0).round() as i32) };
             ui.c.text(&pct, Rect::new(body.right() - HUD_PAD - 48.0, body.y, 48.0, body.h), &label_st.tabular().right());
         }
         HudKind::Charging { percent, plugged } => {
-            let (icon, color, label) = if plugged { (Icon::Bolt, palette::GREEN, "Charging") } else { (Icon::Battery, palette::TEXT, "On battery") };
+            let (icon, color, label) = if plugged {
+                (Icon::Bolt, palette::GREEN, tr(locale, "Charging", "充电中"))
+            } else {
+                (Icon::Battery, palette::TEXT, tr(locale, "On battery", "使用电池"))
+            };
             ui.c.icon(icon, icon_r, color);
             ui.c.text(label, Rect::new(body.x + 46.0, body.y, 140.0, body.h), &label_st);
             battery_badge(ui, body.right() - HUD_PAD, cy, percent, color);
         }
         HudKind::LowBattery { percent } => {
             ui.c.icon(Icon::Battery, icon_r, palette::RED);
-            ui.c.text("Low battery", Rect::new(body.x + 46.0, body.y, 140.0, body.h), &label_st);
+            ui.c.text(tr(locale, "Low battery", "电量低"), Rect::new(body.x + 46.0, body.y, 140.0, body.h), &label_st);
             battery_badge(ui, body.right() - HUD_PAD, cy, percent, palette::RED);
         }
         HudKind::Bluetooth { name, connected, battery, audio } => {
@@ -771,7 +780,7 @@ fn draw_hud(ui: &mut Ui, st: &mut AppState, body: Rect) {
             let tw = text_right - text_x;
             ui.c.text(&name, Rect::new(text_x, cy - 17.0, tw, 18.0), &label_st);
             ui.c.text(
-                if connected { "Connected" } else { "Disconnected" },
+                if connected { tr(locale, "Connected", "已连接") } else { tr(locale, "Disconnected", "已断开") },
                 Rect::new(text_x, cy + 1.0, tw, 16.0),
                 &TextStyle::footnote().color(palette::TEXT_DIM),
             );
@@ -849,13 +858,14 @@ fn draw_notice(ui: &mut Ui, st: &mut AppState, body: Rect) {
 /// An inline action's label, icon and colour. Hide is a plain grey pill
 /// beside the notice's own words (no icon, no colour), as in Screen Studio.
 pub(crate) fn inline_look(st: &AppState, n: &Notice, a: InlineAction) -> (&'static str, Option<Icon>, Color) {
+    let locale = st.locale();
     match a {
         // Orange for focus; a break starts in its own green.
-        InlineAction::StartFocus => ("Start", Some(Icon::Play), phase_color(st.pomodoro.phase)),
-        InlineAction::ShowAmount => ("Show", Some(Icon::Eye), n.color),
-        InlineAction::StopAdzan => ("Stop", Some(Icon::Stop), n.color),
+        InlineAction::StartFocus => (tr(locale, "Start", "开始"), Some(Icon::Play), phase_color(st.pomodoro.phase)),
+        InlineAction::ShowAmount => (tr(locale, "Show", "显示"), Some(Icon::Eye), n.color),
+        InlineAction::StopAdzan => (tr(locale, "Stop", "停止"), Some(Icon::Stop), n.color),
         // Another app's notification: open that app.
-        InlineAction::Open => ("Open", Some(Icon::Open), n.color),
+        InlineAction::Open => (tr(locale, "Open", "打开"), Some(Icon::Open), n.color),
     }
 }
 
@@ -1122,5 +1132,31 @@ mod tests {
         ] {
             assert_eq!(geom(&m, &diorama), geom(&m, &pill), "{m:?}");
         }
+    }
+
+    #[test]
+    fn bilingual_inline_action_labels() {
+        let mut st = AppState::new(Settings::default(), Store::default());
+        let notice = Notice {
+            icon: Icon::Timer,
+            color: palette::ORANGE,
+            title: String::new(),
+            title_dim: String::new(),
+            subtitle: String::new(),
+            until: 0.0,
+            action: None,
+            inline: Some(InlineAction::StartFocus),
+            reveal: None,
+        };
+        st.settings.language = poni_core::i18n::LanguagePreference::En;
+        assert_eq!(inline_look(&st, &notice, InlineAction::StartFocus).0, "Start");
+        assert_eq!(inline_look(&st, &notice, InlineAction::ShowAmount).0, "Show");
+        assert_eq!(inline_look(&st, &notice, InlineAction::StopAdzan).0, "Stop");
+        assert_eq!(inline_look(&st, &notice, InlineAction::Open).0, "Open");
+        st.settings.language = poni_core::i18n::LanguagePreference::ZhCn;
+        assert_eq!(inline_look(&st, &notice, InlineAction::StartFocus).0, "开始");
+        assert_eq!(inline_look(&st, &notice, InlineAction::ShowAmount).0, "显示");
+        assert_eq!(inline_look(&st, &notice, InlineAction::StopAdzan).0, "停止");
+        assert_eq!(inline_look(&st, &notice, InlineAction::Open).0, "打开");
     }
 }
