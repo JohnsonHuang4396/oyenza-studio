@@ -9,33 +9,20 @@
 // This file is loaded with #[path], so its modules sit in services/ by path.
 #[path = "services/adzan.rs"]
 pub mod adzan;
-// Antigravity's `agy`, run for the AI tab.
-#[path = "services/agy.rs"]
-pub mod agy;
 #[path = "services/audio.rs"]
 pub mod audio;
-// Meeting notes' two sources (the microphone, and the Mac's own sound).
-#[path = "services/capture.rs"]
-pub mod capture;
 #[path = "services/cf.rs"]
 mod cf;
 #[path = "services/clipboard.rs"]
 pub mod clipboard;
-// Live words' line (URLSession's WebSocket), for Meeting notes.
-#[path = "services/ws.rs"]
-pub mod ws;
 #[path = "services/fullscreen.rs"]
 pub mod fullscreen;
 #[path = "services/http.rs"]
 pub mod http;
-#[path = "services/keychain.rs"]
-pub mod keychain;
 #[path = "services/media.rs"]
 pub mod media;
 #[path = "services/mediaremote.rs"]
 mod mediaremote;
-#[path = "services/mic.rs"]
-pub mod mic;
 #[path = "services/romanize.rs"]
 pub mod romanize;
 #[path = "services/secret.rs"]
@@ -52,21 +39,6 @@ pub mod lyrics;
 // So is the add-ons' downloader: the Mac offers every add-on with it.
 #[path = "../services/addons.rs"]
 pub mod addons;
-// And the Downloader add-on's runner (a process group per download here).
-#[path = "../services/downloader.rs"]
-pub mod downloader;
-// And the IELTS coach's calls (its microphone and voice are the Mac's: mic.rs, voice.rs).
-#[path = "../services/ielts.rs"]
-pub mod ielts;
-// And Meeting notes' recording and handing over (its sources: capture.rs).
-#[path = "../services/notes.rs"]
-pub mod notes;
-// And its live words (their line: ws.rs above).
-#[path = "../services/notes_live.rs"]
-pub mod notes_live;
-#[cfg(test)]
-#[path = "../services/downloader_live.rs"]
-mod downloader_live;
 #[path = "../services/cities.rs"]
 pub mod cities;
 // And Oyenza sign-in: its key goes through secret.rs above.
@@ -78,9 +50,6 @@ pub mod update;
 // And the Stocks page's prices from oyenza.trade.
 #[path = "../services/stocks.rs"]
 pub mod stocks;
-// And the AI tab's worker (`studio_usage` does the reading).
-#[path = "../services/usage.rs"]
-pub mod usage;
 #[path = "services/location.rs"]
 pub mod location;
 #[path = "services/login.rs"]
@@ -97,8 +66,6 @@ pub mod sysmon;
 pub mod sysstats;
 #[path = "services/thumbs.rs"]
 pub mod thumbs;
-#[path = "services/voice.rs"]
-pub mod voice;
 
 use objc2_app_kit::{NSColor, NSColorSpace, NSSound, NSWorkspace};
 use objc2_foundation::{NSArray, NSFileManager, NSString, NSURL};

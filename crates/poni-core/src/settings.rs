@@ -1,6 +1,5 @@
 //! User settings, stored as JSON next to the data store.
 
-use crate::ielts::Spice;
 use crate::pomodoro::PomodoroConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -134,42 +133,11 @@ pub struct Settings {
     /// front. Its own name: the corner test build wrote `game_readout`
     /// ("peek" as its default) into the files of the people who tried it.
     pub game_peek: bool,
-    /// The AI tab's choices (its readers are the `studio-usage` crate).
-    pub usage: UsageSettings,
     /// The Record page's choices (Oyenza Studio Recorder).
     pub record: RecordSettings,
     /// Notifications' choices: which apps the island shows, and
     /// whether who it's from and the message show at once.
     pub notifications: crate::notifications::NotificationSettings,
-    /// How Oyen talks on the IELTS page (Sopan, Gaul or Ngegas, the default).
-    pub ielts_spice: Spice,
-    /// Meeting notes' live words (Studio Pro): the meeting's sound also goes
-    /// to Soniox while it is recorded, and the words show as people talk.
-    /// Off until the person turns it on (`poni_core::notes_live`).
-    pub notes_live: bool,
-}
-
-/// What the AI tab shows and whether it gives heads-up notices.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct UsageSettings {
-    /// Services the person hid, by key (`studio_usage::ProviderId::key`). Keys this
-    /// version doesn't know are kept, so a newer Studio's choices survive a save.
-    pub hidden: Vec<String>,
-    /// Services shown even when nothing of them is on this computer (the
-    /// ones that take a typed key), by key.
-    pub added: Vec<String>,
-    /// Heads-up notices: a limit getting close, running out or coming back.
-    /// Off (the default), the tab reads only while it is open.
-    pub notices: bool,
-    /// The notice for a limit getting close comes once this much of it is used (percent).
-    pub near_pct: u8,
-}
-
-impl Default for UsageSettings {
-    fn default() -> Self {
-        Self { hidden: Vec::new(), added: Vec::new(), notices: false, near_pct: 80 }
-    }
 }
 
 /// What the Record page records next: its last picks.
@@ -295,11 +263,8 @@ impl Default for Settings {
             caffeine: crate::caffeine::Prefs::default(),
             game_stats: false,
             game_peek: false,
-            usage: UsageSettings::default(),
             record: RecordSettings::default(),
             notifications: crate::notifications::NotificationSettings::default(),
-            ielts_spice: Spice::default(),
-            notes_live: false,
         }
     }
 }
@@ -351,12 +316,6 @@ impl Settings {
     /// the person switched it off (installing the recorder is the switch).
     pub fn recorder_on(&self, installed: bool) -> bool {
         installed && self.addons.get(crate::addons::SCREEN_RECORDER.id).copied().unwrap_or(true)
-    }
-
-    /// AI usage is on for an account with Studio Pro (`pro`): the AI tab shows
-    /// and its readers may run. It comes on with Pro, until switched off.
-    pub fn ai_usage_on(&self, pro: bool) -> bool {
-        pro && self.addons.get(crate::addons::AI_USAGE.id).copied().unwrap_or(true)
     }
 
     /// Clamp values a user may have hand-edited into nonsense.
@@ -414,6 +373,36 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_pro_fields_are_ignored_on_load_without_resetting_other_settings() {
+        let raw = r#"{
+            "theme": "oyen",
+            "use_24h": false,
+            "start_page": "today",
+            "usage": {"notices": true, "near_pct": 90, "hidden": ["codex"], "added": ["cursor"]},
+            "ielts_spice": 2,
+            "notes_live": true,
+            "addons": {
+                "ai": true,
+                "ai_usage": true,
+                "downloader": true,
+                "notes": true,
+                "meeting_notes": true,
+                "ielts": true,
+                "system": true
+            }
+        }"#;
+        let s = serde_json::from_str::<Settings>(raw).unwrap().sanitized();
+        assert_eq!(s.theme, Theme::Oyen);
+        assert!(!s.use_24h);
+        assert_eq!(s.start_page, "today");
+        assert!(s.addon_on("system"));
+        let saved = serde_json::to_string(&s).unwrap();
+        assert!(!saved.contains("\"usage\""), "removed usage field must not be serialized: {saved}");
+        assert!(!saved.contains("\"ielts_spice\""), "removed ielts_spice field must not be serialized: {saved}");
+        assert!(!saved.contains("\"notes_live\""), "removed notes_live field must not be serialized: {saved}");
+    }
 
     #[test]
     fn partial_json_fills_defaults() {
@@ -633,21 +622,6 @@ mod tests {
     }
 
     #[test]
-    fn the_ai_tab_hides_nothing_and_keeps_notices_off_until_asked() {
-        let u = Settings::default().usage;
-        assert_eq!(u, UsageSettings { hidden: vec![], added: vec![], notices: false, near_pct: 80 });
-        // Files from before the AI tab, and a hand-written half, fill the rest.
-        let old: Settings = serde_json::from_str(r#"{"settings_version":4}"#).unwrap();
-        assert_eq!(old.usage, u);
-        let s: Settings = serde_json::from_str(r#"{"usage":{"notices":true,"hidden":["codex","future"]}}"#).unwrap();
-        assert!(s.usage.notices && s.usage.added.is_empty());
-        assert_eq!(s.usage.near_pct, 80);
-        // A newer Studio's service stays hidden when this one saves the file.
-        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-        assert_eq!(back.usage.hidden, ["codex", "future"]);
-    }
-
-    #[test]
     fn notifications_switched_off_as_an_add_on_stays_off() {
         // Until 0.2.24 Notifications was an add-on, off by default. One switched
         // off by hand stays off, as a hidden tab.
@@ -674,17 +648,6 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"hidden_tabs":["today","future"]}"#).unwrap();
         let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back.hidden_tabs, ["today", "future"]);
-    }
-
-    #[test]
-    fn ielts_talks_ngegas_until_told_otherwise() {
-        assert_eq!(Settings::default().ielts_spice, Spice::Ngegas);
-        let s: Settings = serde_json::from_str(r#"{"ielts_spice":"gaul"}"#).unwrap();
-        assert_eq!(s.ielts_spice, Spice::Gaul);
-        // A spice from a newer version is the default.
-        let s: Settings = serde_json::from_str(r#"{"ielts_spice":"pedas"}"#).unwrap();
-        assert_eq!(s.ielts_spice, Spice::Ngegas);
-        assert!(serde_json::to_string(&Settings::default()).unwrap().contains(r#""ielts_spice":"ngegas""#));
     }
 
     #[test]

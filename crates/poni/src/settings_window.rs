@@ -156,13 +156,12 @@ pub enum Section {
     Focus,
     Prayer,
     Caffeine,
-    Ai,
     Oyenza,
     About,
 }
 
 impl Section {
-    pub const ALL: [Section; 13] = [
+    pub const ALL: [Section; 12] = [
         Section::General,
         Section::Appearance,
         Section::Island,
@@ -173,7 +172,6 @@ impl Section {
         Section::Focus,
         Section::Prayer,
         Section::Caffeine,
-        Section::Ai,
         Section::Oyenza,
         Section::About,
     ];
@@ -190,7 +188,6 @@ impl Section {
             Section::Focus => "Focus",
             Section::Prayer => "Prayer times",
             Section::Caffeine => "Caffeine",
-            Section::Ai => "AI usage",
             Section::Oyenza => "Oyenza account",
             Section::About => "About",
         }
@@ -209,7 +206,6 @@ impl Section {
             Section::Focus => "focus",
             Section::Prayer => "prayer",
             Section::Caffeine => "caffeine",
-            Section::Ai => "ai",
             Section::Oyenza => "oyenza",
             Section::About => "about",
         }
@@ -227,7 +223,6 @@ impl Section {
             Section::Focus => Icon::Timer,
             Section::Prayer => Icon::Moon,
             Section::Caffeine => Icon::Coffee,
-            Section::Ai => Icon::Ai,
             Section::Oyenza => Icon::Oyenza,
             Section::About => Icon::Gear,
         }
@@ -246,19 +241,16 @@ impl Section {
             Section::Focus => palette::ORANGE,
             Section::Prayer => Color::hex(0x30B0A0),
             Section::Caffeine => Color::hex(0xA2845E),
-            Section::Ai => palette::PURPLE,
             Section::Oyenza => palette::ORANGE,
             Section::About => Color::hex(0x8E8E93),
         }
     }
 
-    /// Prayer times and Caffeine have a section only while their add-ons are
-    /// on, AI usage only with Studio Pro.
+    /// Prayer times and Caffeine have a section only while their add-ons are on.
     pub fn shown(self, st: &AppState) -> bool {
         match self {
             Section::Prayer => st.prayer_on(),
             Section::Caffeine => st.caffeine_on(),
-            Section::Ai => st.ai_usage_on(),
             _ => true,
         }
     }
@@ -312,8 +304,6 @@ pub enum Key {
     CaffeineBedLimit,
     CaffeineDayLimit,
     CaffeineRemind,
-    AiNotices,
-    AiNear,
     SettingsFile,
     DataFolder,
     ReleaseNotes,
@@ -586,14 +576,6 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
                 Block::Note("Pick a place by hand on the island's Prayer page."),
             ]
         }
-        Section::Ai => {
-            let u = &s.usage;
-            let mut rows = vec![switch(Key::AiNotices, "Heads-up notices", Some("When a plan's limit gets close, runs out or comes back"), u.notices)];
-            if u.notices {
-                rows.push(item(Key::AiNear, "Close to the limit at", None, Ctl::Stepper(format!("{} %", st.usage_near_pct()))));
-            }
-            vec![Block::Group(None, rows), Block::Note("Services, keys and the Oyenza Inference connect are on the AI tab.")]
-        }
         Section::Caffeine => {
             let c = s.caffeine.sane();
             let remind = format!("On the island, {} minutes before", caffeine::REMIND_BEFORE);
@@ -774,8 +756,6 @@ pub fn apply(st: &mut AppState, key: Key, act: Act) {
         Key::CaffeineBedLimit => s.caffeine.bed_limit_mg = step_mg(s.caffeine.sane().bed_limit_mg, step, BED_LIMIT_MG),
         Key::CaffeineDayLimit => s.caffeine.day_limit_mg = step_mg(s.caffeine.sane().day_limit_mg, step, DAY_LIMIT_MG),
         Key::CaffeineRemind => s.caffeine.remind = !s.caffeine.remind,
-        Key::AiNotices => s.usage.notices = !s.usage.notices,
-        Key::AiNear => s.usage.near_pct = (s.usage.near_pct as i32 + step * 5).clamp(50, 95) as u8,
         Key::SettingsFile => {
             st.cmd(Command::OpenPath(crate::paths::settings_path().to_string_lossy().into_owned()));
             return;
@@ -1832,11 +1812,10 @@ mod tests {
             apply(&mut st, Key::Width, Act::Step(1));
             apply(&mut st, Key::FocusMin, Act::Step(1));
             apply(&mut st, Key::LongEvery, Act::Step(1));
-            apply(&mut st, Key::AiNear, Act::Step(1));
             apply(&mut st, Key::LyricsOffset, Act::Step(1));
         }
         let s = &st.settings;
-        assert_eq!((s.expanded_width, s.pomodoro.focus_min, s.pomodoro.long_every, s.usage.near_pct, s.lyrics_offset_ms), (900.0, 180, 12, 95, -5000));
+        assert_eq!((s.expanded_width, s.pomodoro.focus_min, s.pomodoro.long_every, s.lyrics_offset_ms), (900.0, 180, 12, -5000));
         for _ in 0..100 {
             apply(&mut st, Key::Width, Act::Step(-1));
             apply(&mut st, Key::FocusMin, Act::Step(-1));

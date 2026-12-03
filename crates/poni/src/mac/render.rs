@@ -176,41 +176,12 @@ enum Scene {
     RecordActivity,
     RecordPaused,
     AddonsRecorder,
-    /// The AI tab with made-up readings (`pages::usage::picture`): plans
-    /// and limits, a trouble mix, nothing found, the first look, connecting
-    /// and connected Oyenza Inference, the Services list.
-    Ai(crate::pages::usage::Picture),
-    /// The IELTS add-on signed in: on the Mac, for now, the coach is on its
-    /// way (its microphone and voice come with branch ielts-coach-mac).
-    Ielts,
-    /// The Downloader, signed in with Studio Pro: the Downloads page with a
-    /// download coming in, one waiting, one done and one failed; the closed
-    /// island while it downloads (around a notch, the ring and the percent
-    /// sit in the ears); and the Add-ons tab with its row.
-    Downloads,
-    DownloadActivity,
-    AddonsDownloader,
-    /// Meeting notes, signed in with Studio Pro: the page while Oyen listens
-    /// (42 s in), the closed island 12 minutes in (around a notch, Oyen in
-    /// one ear and the time in the other), and the Add-ons tab with every
-    /// Pro add-on listed.
-    NotesListening,
-    NotesActivity,
-    AddonsPro,
     /// The Caffeine add-on at 15:42 (`seed_caffeine`): the page on a day of
     /// three drinks, last call past, and on a day with none yet.
     Caffeine,
     CaffeineEmpty,
     /// That day with Add a drink open on a 2-shot es kopi susu (`pages::caffeine::picture`).
     CaffeineAdd,
-    /// Meeting notes with Live words (made up, `live_words`): the page
-    /// while Oyen listens, 3:07 in, with the words under the bars (three
-    /// turns, the last words still grey); the same with the line down
-    /// (reconnecting, the words kept); and the page before a meeting with
-    /// the person's Live words switch on.
-    NotesLive,
-    NotesLiveAgain,
-    NotesLiveSwitch,
     /// The Diorama theme's resting pill, in that theme only: its picture
     /// at one of a day's hours, or in another of its shapes (`Rest`).
     /// Around a notch it floats below the menu bar.
@@ -322,10 +293,6 @@ const ADDON_SCENES: [Scene; 3] = [
 const PRAYER_SCENES: [Scene; 4] = [Scene::Prayer, Scene::PrayerPicker, Scene::PrayerCountdown, Scene::PrayerNotice];
 /// Prayer times abroad, after Today (so every other picture keeps its number).
 const PRAYER_WORLD_SCENES: [Scene; 2] = [Scene::PrayerPickerWorld, Scene::PrayerWorld];
-/// The AI tab in each of its sample states (the page's own list), last of all.
-fn ai_scenes() -> impl Iterator<Item = Scene> {
-    crate::pages::usage::Picture::ALL.into_iter().map(Scene::Ai)
-}
 
 /// The Settings page (behind the gear), after Prayer times.
 const SETTINGS_SCENES: [Scene; 1] = [Scene::Page(PageKind::Settings)];
@@ -349,12 +316,6 @@ const UPDATE_SCENES: [Scene; 2] = [Scene::UpdateSheet, Scene::UpdateReady];
 /// The Record page and the recording on the closed island, every theme,
 /// after the Update sheet (so every other picture keeps its number).
 const RECORD_SCENES: [Scene; 5] = [Scene::Record, Scene::RecordLive, Scene::RecordActivity, Scene::RecordPaused, Scene::AddonsRecorder];
-/// The IELTS page, after the Update sheet.
-const IELTS_SCENES: [Scene; 1] = [Scene::Ielts];
-/// The Downloader, last of all (so every other picture keeps its number).
-const DOWNLOAD_SCENES: [Scene; 3] = [Scene::Downloads, Scene::DownloadActivity, Scene::AddonsDownloader];
-/// Meeting notes and every Pro add-on, after the Downloader.
-const NOTES_SCENES: [Scene; 3] = [Scene::NotesListening, Scene::NotesActivity, Scene::AddonsPro];
 /// The Diorama theme's island at night (21:30), in that theme only, after
 /// its resting pill's pictures: the open card on the Music and Settings
 /// pages, the music pill and a notice, in the night look (every other
@@ -365,8 +326,6 @@ const DIORAMA_NIGHT: (u8, u8) = (21, 30);
 
 /// The Caffeine page, after Meeting notes (so every other picture keeps its number).
 const CAFFEINE_SCENES: [Scene; 3] = [Scene::Caffeine, Scene::CaffeineEmpty, Scene::CaffeineAdd];
-/// Meeting notes' live words, after Caffeine (so every other scene keeps its number).
-const NOTES_LIVE_SCENES: [Scene; 3] = [Scene::NotesLive, Scene::NotesLiveAgain, Scene::NotesLiveSwitch];
 /// The Diorama theme's resting pill, in that theme only, after the peek
 /// strip's number (which a run without a notch leaves free), so every other
 /// picture keeps its number.
@@ -388,7 +347,7 @@ const DIORAMA_SCENES: [Scene; 9] = [
 /// sheet, Record, the AI tab, IELTS, the Downloader, Meeting notes, Caffeine
 /// and Meeting notes' live words.
 fn later_scenes() -> impl Iterator<Item = Scene> {
-    let later = SETTINGS_SCENES.into_iter().chain(HEADPHONE_SCENES).chain(OYENZA_SCENES).chain(POWER_SCENES).chain(TODAY_SCENES).chain(PRAYER_WORLD_SCENES).chain(STOCKS_SCENES).chain(UPDATE_SCENES).chain(RECORD_SCENES).chain(ai_scenes()).chain(IELTS_SCENES).chain(DOWNLOAD_SCENES).chain(NOTES_SCENES).chain(CAFFEINE_SCENES).chain(NOTES_LIVE_SCENES);
+    let later = SETTINGS_SCENES.into_iter().chain(HEADPHONE_SCENES).chain(OYENZA_SCENES).chain(POWER_SCENES).chain(TODAY_SCENES).chain(PRAYER_WORLD_SCENES).chain(STOCKS_SCENES).chain(UPDATE_SCENES).chain(RECORD_SCENES).chain(CAFFEINE_SCENES);
     JA_SCENES.into_iter().chain(ADDON_SCENES).chain(PRAYER_SCENES).chain(later)
 }
 
@@ -445,20 +404,9 @@ impl Scene {
             Scene::RecordActivity => "record-activity".into(),
             Scene::RecordPaused => "record-paused-activity".into(),
             Scene::AddonsRecorder => "page-addons-recorder".into(),
-            Scene::Ai(p) => p.name().into(),
-            Scene::Ielts => "page-ielts".into(),
-            Scene::Downloads => "page-downloads".into(),
-            Scene::DownloadActivity => "download-activity".into(),
-            Scene::AddonsDownloader => "page-addons-downloader".into(),
-            Scene::NotesListening => "page-notes-listening".into(),
-            Scene::NotesActivity => "notes-activity".into(),
-            Scene::AddonsPro => "page-addons-pro".into(),
             Scene::Caffeine => "page-caffeine".into(),
             Scene::CaffeineEmpty => "page-caffeine-empty".into(),
             Scene::CaffeineAdd => "page-caffeine-add".into(),
-            Scene::NotesLive => "page-notes-live".into(),
-            Scene::NotesLiveAgain => "page-notes-live-again".into(),
-            Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
             Scene::Diorama(r) => r.name().into(),
         }
     }
@@ -914,56 +862,10 @@ const SAMPLE_PLACES: &str = r#"{"places":[
     {"id":"makkah","label":"Makkah","kind":"abroad","prov":"Arab Saudi","lat":21.4225,"lng":39.8261,"tz":"Asia/Riyadh","method":"ummalqura"}
 ]}"#;
 
-/// The Downloads page's list, newest first, as on Windows (`selftest.rs`):
-/// a YouTube link whose puzzle QuickJS is solving, a film coming in from
-/// PeerTube, a private video that failed and a finished film, moved along by
-/// yt-dlp's lines as the app moves them, so the bar and the island's pill
-/// count the bytes as they do for real. No pictures, so nothing is fetched.
-fn seed_downloads(st: &mut AppState) {
-    use poni_core::downloads::{Jobs, State};
-    use poni_core::ytdlp::{Line, Mode as Get};
-    let unix = st.unix;
-    let info = |title: &str, site: &str| Line::Info { title: title.into(), site: site.into(), thumbnail: None, duration_s: None };
-    let mut jobs = Jobs::default();
-    // Oldest first: each one goes on top of the list.
-    let bunny = jobs.add("https://archive.org/details/BigBuckBunny_124".into(), Get::Video, unix - 25 * 60);
-    jobs.starting(bunny);
-    jobs.apply(bunny, info("Big Buck Bunny", "Internet Archive"));
-    jobs.apply(bunny, Line::Done { path: "/Users/sample/Downloads/Big Buck Bunny.mp4".into() });
-    jobs.set_size(bunny, 332_000_000);
-    let private = jobs.add("https://video.blender.org/w/4e0c1f7a-93b2-4d58-a6e1-2f8b9c3d7a51".into(), Get::Video, unix - 4 * 60);
-    // yt-dlp's private video (`ytdlp::Problem::Private`), in the page's words.
-    if let Some(job) = jobs.list.iter_mut().find(|j| j.id == private) {
-        job.state = State::Failed("This video is private".into());
-    }
-    let film = jobs.add("https://video.blender.org/w/b29290cc-dc51-4a12-bcb2-2aa5fece7605".into(), Get::Video, unix - 50);
-    jobs.starting(film);
-    jobs.apply(film, info("OVERGROWN: a feature film project by Blender Studio", "PeerTube"));
-    jobs.apply(film, Line::Progress { done: 8_600_000, total: Some(23_300_000), speed: Some(2_100_000.0), eta_s: Some(7) });
-    let youtube = jobs.add("https://www.youtube.com/watch?v=aqz-KE-bpKQ".into(), Get::Video, unix - 20);
-    jobs.starting(youtube);
-    jobs.apply(youtube, Line::Solving);
-    st.downloads = jobs;
-}
-
 /// The Health add-on switched on, as its row in Add-ons does.
 fn health_on(st: &mut AppState) {
     st.settings.set_addon(poni_core::addons::HEALTH.id, true);
     st.addons.insert(poni_core::addons::HEALTH.id, AddonStatus::Ready);
-}
-
-/// A made-up meeting's live words, as on Windows (`selftest.rs`): three
-/// turns about a launch, in Indonesian and English, and the words that may
-/// still change (grey) at the end of the last. No names.
-fn live_words() -> poni_core::notes_live::Shown {
-    poni_core::notes_live::Shown {
-        turns: vec![
-            "Jadi rilisnya hari Jumat, ya? Undangannya sudah dikirim.".into(),
-            "Oke. I'll send the deck to the team by Thursday.".into(),
-            "Satu lagi, soal halaman harga,".into(),
-        ],
-        grey: "kita perlu cek".into(),
-    }
 }
 
 /// The Caffeine add-on switched on, its clock at 15:42 on the pictures' day,
@@ -1330,86 +1232,6 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
             st.page = PageKind::Today;
             Mode::Expanded(PageKind::Today)
         }
-        Scene::Ielts => {
-            // IELTS is an add-on, off by default: on for its own scene, signed in.
-            st.settings.set_addon(poni_core::addons::IELTS.id, true);
-            st.addons.insert(poni_core::addons::IELTS.id, AddonStatus::Ready);
-            st.oyenza = fake_oyenza(&st, false);
-            st.ielts = poni_core::ielts::Coach::sample(poni_core::ielts::Sample::Home, st.now);
-            st.page = PageKind::Ielts;
-            Mode::Expanded(PageKind::Ielts)
-        }
-        Scene::Downloads | Scene::DownloadActivity | Scene::AddonsDownloader => {
-            // The Downloader is an add-on, off by default, for Studio Pro: on
-            // for its own scenes, signed in with Pro.
-            st.oyenza = fake_oyenza(&st, false);
-            st.oyenza.pro = Some(true);
-            st.downloader_offered = true;
-            st.settings.set_addon(poni_core::addons::DOWNLOADER.id, true);
-            st.addons.insert(poni_core::addons::DOWNLOADER.id, AddonStatus::Ready);
-            match scene {
-                Scene::AddonsDownloader => {
-                    st.page = PageKind::Addons;
-                    Mode::Expanded(PageKind::Addons)
-                }
-                Scene::DownloadActivity => {
-                    seed_downloads(&mut st);
-                    Mode::Activity(activities::Activity::Download)
-                }
-                _ => {
-                    seed_downloads(&mut st);
-                    st.page = PageKind::Downloads;
-                    Mode::Expanded(PageKind::Downloads)
-                }
-            }
-        }
-        Scene::NotesListening | Scene::NotesActivity | Scene::AddonsPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch => {
-            // Signed in with Studio Pro, every Pro add-on switched on.
-            st.oyenza = fake_oyenza(&st, false);
-            st.oyenza.pro = Some(true);
-            st.downloader_offered = true;
-            for a in [poni_core::addons::MEETING_NOTES, poni_core::addons::IELTS, poni_core::addons::DOWNLOADER] {
-                st.settings.set_addon(a.id, true);
-                st.addons.insert(a.id, AddonStatus::Ready);
-            }
-            let now = st.now;
-            match scene {
-                Scene::AddonsPro => {
-                    st.page = PageKind::Addons;
-                    Mode::Expanded(PageKind::Addons)
-                }
-                Scene::NotesLiveSwitch => {
-                    // Before a meeting, the person's Live words switch on.
-                    st.settings.notes_live = true;
-                    st.page = PageKind::Notes;
-                    Mode::Expanded(PageKind::Notes)
-                }
-                _ => {
-                    let secs = match scene {
-                        Scene::NotesListening => 42.5,
-                        Scene::NotesLive | Scene::NotesLiveAgain => 187.5,
-                        _ => 754.5,
-                    };
-                    st.notes.started(now - secs, true, true);
-                    (st.notes.mic, st.notes.pc) = (0.32, 0.55);
-                    if matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain) {
-                        // Live words on, or their line down with the words
-                        // kept (after `started`, which clears them). No line
-                        // is opened: only what the page shows.
-                        use poni_core::notes_live::State as LiveState;
-                        st.settings.notes_live = true;
-                        st.notes.live = Some(if scene == Scene::NotesLive { LiveState::On } else { LiveState::Again });
-                        st.notes.words = live_words();
-                    }
-                    if scene == Scene::NotesActivity {
-                        Mode::Activity(activities::Activity::Notes)
-                    } else {
-                        st.page = PageKind::Notes;
-                        Mode::Expanded(PageKind::Notes)
-                    }
-                }
-            }
-        }
         Scene::Stocks(shows) => {
             // Stocks is an add-on, off by default: on for its own scenes.
             st.settings.set_addon(poni_core::addons::STOCKS.id, true);
@@ -1453,15 +1275,6 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
                     Mode::Expanded(PageKind::Record)
                 }
             }
-        }
-        Scene::Ai(shows) => {
-            // AI usage is part of Studio Pro: signed in with it.
-            st.oyenza = fake_oyenza(&st, false);
-            st.oyenza.pro = Some(true);
-            let now = st.now;
-            crate::pages::usage::picture(&mut st, shows, now);
-            st.page = PageKind::Ai;
-            Mode::Expanded(PageKind::Ai)
         }
         Scene::Oyenza | Scene::OyenzaCode => {
             st.oyenza = fake_oyenza(&st, scene == Scene::OyenzaCode);

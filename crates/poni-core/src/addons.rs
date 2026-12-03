@@ -76,9 +76,6 @@ pub struct Addon {
     /// The release that holds this version of the files.
     pub tag: &'static str,
     pub files: &'static [AddonFile],
-    /// Part of Oyenza Studio Pro: it works only for an Oyenza account the
-    /// server says has Pro (`GET /island/pro`; `AppState::pro`).
-    pub pro: bool,
 }
 
 impl Addon {
@@ -128,7 +125,6 @@ pub const PRAYER_TIMES: Addon = Addon {
         AddonFile { name: "adzan.m4a", size: 878_695, sha256: "6b8097fa7dfa43bd61ce65894396518ea65dd9d940e56b251ffc4ae5e78c7420", url: None },
         AddonFile { name: "NOTICE.txt", size: 971, sha256: "166776256a3a8cb67e1ea42cd9b0f5ae17ddeca5bf7f35b72a0cd001a942ac2c", url: None },
     ],
-    pro: false,
 };
 
 /// The Japanese readings add-on's dictionary file (`romanize::JaDict`).
@@ -152,7 +148,6 @@ pub const JAPANESE_READINGS: Addon = Addon {
         AddonFile { name: JA_READINGS_FILE, size: 3_790_036, sha256: "4950e5e42a2a48ad50396304c6bfbb8f9a97b33947e147007943361d65d856c8", url: None },
         AddonFile { name: "NOTICE.txt", size: 4_786, sha256: "fb8cd0420c2a8b04404c17a1a2ada30e0e1bbd73e54ef548bb60ede42198e079", url: None },
     ],
-    pro: false,
 };
 
 /// Script reader: the Script page, a teleprompter under the webcam. Its
@@ -165,7 +160,6 @@ pub const SCRIPT_READER: Addon = Addon {
     mac_blurb: Some("A teleprompter under your webcam."),
     tag: "",
     files: &[],
-    pro: false,
 };
 
 /// System: the System page (the processor, graphics, memory, drives,
@@ -183,7 +177,6 @@ pub const SYSTEM: Addon = Addon {
     mac_blurb: None,
     tag: "",
     files: &[],
-    pro: false,
 };
 
 /// Health: the Health page, today's steps against the goal and the week,
@@ -199,7 +192,6 @@ pub const HEALTH: Addon = Addon {
     mac_blurb: None,
     tag: "",
     files: &[],
-    pro: false,
 };
 
 /// Stocks: the Stocks page, the IHSG and up to ten IDX stocks with their
@@ -213,7 +205,6 @@ pub const STOCKS: Addon = Addon {
     mac_blurb: None,
     tag: "",
     files: &[],
-    pro: false,
 };
 
 /// Caffeine: the Caffeine page, drinks the person adds (an espresso drink by
@@ -228,7 +219,6 @@ pub const CAFFEINE: Addon = Addon {
     mac_blurb: None,
     tag: "",
     files: &[],
-    pro: false,
 };
 
 /// Screen recorder: the Record page and the recording pill, the face of
@@ -244,103 +234,10 @@ pub const SCREEN_RECORDER: Addon = Addon {
     mac_blurb: None,
     tag: "",
     files: &[],
-    pro: false,
-};
-
-/// Downloader: the Downloads page, which saves the video or sound of a link
-/// with yt-dlp (`ytdlp`, `downloads`). yt-dlp and QuickJS (which yt-dlp needs
-/// for YouTube) come from their own releases, unchanged; FFmpeg, which joins
-/// a video's picture and sound, is our own small build
-/// (`tools/build-ffmpeg-min.sh`, `addons/downloader/`). Not in the Microsoft
-/// Store build. Nothing runs at rest: the tools only run while a download
-/// does. Part of Studio Pro: its tools download, and it downloads, only for
-/// an account the server says has Pro. Each app has its own tools: this
-/// one, or [`DOWNLOADER_MAC`] on a Mac.
-pub const DOWNLOADER: Addon = Addon {
-    id: "downloader",
-    title: "Downloader",
-    blurb: "Save the video or sound of a link you paste, with yt-dlp.",
-    mac_blurb: None,
-    tag: "addon-downloader-mac-1",
-    files: &[
-        AddonFile {
-            name: "yt-dlp",
-            size: 37_466_304,
-            sha256: "0f922c15ccc0b83eefa1c8bc9104e434318c4bf16e408e1ee93b7745a6efe0aa",
-            url: Some("https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp_macos"),
-        },
-        // mac.yml's downloader-tools job (QuickJS-ng v0.17.0; FFmpeg 9.0.2, tools/build-ffmpeg-min.sh darwin).
-        AddonFile { name: "qjs", size: 2_456_496, sha256: "d4526ffc81f4251e7e835d789a441e367b03ba1700bd111e9ce1a1a5bec0134a", url: None },
-        AddonFile { name: "ffmpeg", size: 4_307_968, sha256: "fb47d9aa82cf1e61aa49b54d1989fffef98571d1cec3d0f9a5133e0b63468724", url: None },
-        AddonFile { name: "NOTICE.txt", size: 33_065, sha256: "aac524dad1d9ce62dbf07b9e8a5bd597461d21443e75feca087fb207fe231704", url: None },
-    ],
-    pro: true,
-};
-
-/// The Downloader's tools, as this app saves them in the add-on's folder.
-pub const YTDLP_EXE: &str = "yt-dlp";
-pub const QJS_EXE: &str = "qjs";
-pub const FFMPEG_EXE: &str = "ffmpeg";
-
-/// Whether `name` is one of the Downloader's programs, which a Mac only runs
-/// with its execute bit set (`services::addons`).
-pub fn is_downloader_tool(name: &str) -> bool {
-    [YTDLP_EXE, QJS_EXE, FFMPEG_EXE].contains(&name)
-}
-
-/// AI usage: the AI tab (`studio_usage`), what's left of each AI plan on this
-/// computer and when it resets. A tab for everyone up to 0.2.25; part of
-/// Studio Pro in the versions after it. Its code is in the app, so there is
-/// nothing to download. Without Pro there is no AI tab or Settings section,
-/// and nothing is read. With Pro it's on until switched off
-/// ([`Settings::ai_usage_on`]).
-pub const AI_USAGE: Addon = Addon {
-    id: "ai",
-    title: "AI usage",
-    blurb: "Track your AI usage.",
-    mac_blurb: None,
-    tag: "",
-    files: &[],
-    pro: true,
-};
-
-/// IELTS: Oyen's IELTS Speaking coach, the IELTS page (`crate::ielts`):
-/// Oyen asks the questions out loud, listens to the answers through the
-/// microphone and gives a band score, through the Oyenza account. Its code
-/// is in the app, so there is nothing to download. Off, there is no IELTS
-/// tab, and nothing of it runs: no microphone, no player, no calls. Part of
-/// Studio Pro: it switches on only for an account the server says has Pro,
-/// and its tab goes once the server says an account hasn't.
-pub const IELTS: Addon = Addon {
-    id: "ielts",
-    title: "IELTS",
-    blurb: "Practise IELTS Speaking out loud: Oyen asks, listens and gives you a band.",
-    mac_blurb: None,
-    tag: "",
-    files: &[],
-    pro: true,
-};
-
-/// Meeting notes: the Notes page (`crate::notes`). One click and Oyen listens
-/// to the microphone and the computer's own sound (a call in Meet, Zoom,
-/// Teams; on a Mac through a Core Audio tap, macOS 14.2 and later), then the
-/// Oyenza account writes the notes. Its code is in the
-/// app, so there is nothing to download. Off, there is no Notes tab and
-/// nothing of it runs: no recording, no calls. Part of Studio Pro: the page
-/// records only for an account the server says has Pro, and the server
-/// writes notes only for one.
-pub const MEETING_NOTES: Addon = Addon {
-    id: "notes",
-    title: "Meeting notes",
-    blurb: "One click and Oyen listens to your meeting, Meet, Zoom or Teams, and writes the notes.",
-    mac_blurb: None,
-    tag: "",
-    files: &[],
-    pro: true,
 };
 
 /// Every add-on, in the order the Add-ons page lists them.
-pub const ALL: [&Addon; 12] = [&PRAYER_TIMES, &JAPANESE_READINGS, &SCRIPT_READER, &SYSTEM, &HEALTH, &STOCKS, &CAFFEINE, &SCREEN_RECORDER, &AI_USAGE, &MEETING_NOTES, &IELTS, &DOWNLOADER];
+pub const ALL: [&Addon; 8] = [&PRAYER_TIMES, &JAPANESE_READINGS, &SCRIPT_READER, &SYSTEM, &HEALTH, &STOCKS, &CAFFEINE, &SCREEN_RECORDER];
 
 /// Whether Japanese readings switch themselves on for a song whose kanji went
 /// unread for want of them (`wants`): only while the person reads
@@ -449,27 +346,8 @@ mod tests {
     }
 
     #[test]
-    fn pro_is_ai_usage_meeting_notes_ielts_and_the_downloader() {
-        let pro: Vec<&str> = ALL.iter().filter(|a| a.pro).map(|a| a.id).collect();
-        assert_eq!(pro, vec!["ai", "notes", "ielts", "downloader"]);
-    }
-
-    #[test]
-    fn ai_usage_comes_with_pro_until_switched_off() {
-        assert!(!AI_USAGE.downloads() && AI_USAGE.size() == 0);
-        assert_eq!(Status::Off.line(&AI_USAGE, false), "Track your AI usage.");
-        let mut s = Settings::default();
-        assert!(!s.ai_usage_on(false), "no Pro: no AI tab");
-        assert!(s.ai_usage_on(true), "Pro is the switch");
-        s.set_addon(AI_USAGE.id, false);
-        assert!(!s.ai_usage_on(true), "switched off by hand: stays off");
-        s.set_addon(AI_USAGE.id, true);
-        assert!(s.ai_usage_on(true) && !s.ai_usage_on(false));
-    }
-
-    #[test]
     fn built_in_add_ons_are_off_until_switched_on() {
-        for a in [&SYSTEM, &HEALTH, &STOCKS, &CAFFEINE, &IELTS, &MEETING_NOTES] {
+        for a in [&SYSTEM, &HEALTH, &STOCKS, &CAFFEINE] {
             assert!(!a.downloads() && a.size() == 0, "{}", a.id);
             assert_eq!(Addon::find(a.id), Some(a));
             assert_eq!(Status::Ready.line(a, false), "On");
@@ -570,10 +448,19 @@ mod tests {
     }
 
     #[test]
-    fn add_ons_are_listed_in_order_each_with_its_own_id() {
-        // The Add-ons page's order: the free ones, then Studio Pro's.
+    fn pro_add_ons_are_removed_from_catalogue() {
+        for removed in ["ai", "ai_usage", "downloader", "notes", "meeting_notes", "ielts"] {
+            assert!(ALL.iter().all(|a| a.id != removed), "ALL must not contain {removed}");
+            assert_eq!(Addon::find(removed), None, "Addon::find({removed}) must be None");
+        }
         let ids: Vec<&str> = ALL.iter().map(|a| a.id).collect();
-        assert_eq!(ids, ["sholat", "ja", "script", "system", "health", "stocks", "caffeine", "recorder", "ai", "notes", "ielts", "downloader"]);
+        assert_eq!(ids, ["sholat", "ja", "script", "system", "health", "stocks", "caffeine", "recorder"]);
+    }
+
+    #[test]
+    fn add_ons_are_listed_in_order_each_with_its_own_id() {
+        let ids: Vec<&str> = ALL.iter().map(|a| a.id).collect();
+        assert_eq!(ids, ["sholat", "ja", "script", "system", "health", "stocks", "caffeine", "recorder"]);
         for (i, a) in ALL.iter().enumerate() {
             // The key in settings.json and the folder's name.
             assert!(!a.id.is_empty() && a.id.bytes().all(|b| b.is_ascii_lowercase()), "{}", a.id);
@@ -590,24 +477,6 @@ mod tests {
     }
 
     #[test]
-    fn the_downloader_takes_its_tools_from_their_own_releases() {
-        assert_eq!(Addon::find("downloader"), Some(&DOWNLOADER));
-        let names = |d: &Addon| d.files.iter().map(|f| f.name).collect::<Vec<_>>();
-        assert_eq!(names(&DOWNLOADER), [YTDLP_EXE, QJS_EXE, FFMPEG_EXE, "NOTICE.txt"]);
-        assert_eq!(names(&DOWNLOADER), ["yt-dlp", "qjs", "ffmpeg", "NOTICE.txt"]);
-        assert!(names(&DOWNLOADER)[..3].iter().all(|n| is_downloader_tool(n)) && !is_downloader_tool("NOTICE.txt"));
-        let m = &DOWNLOADER;
-        let url = m.url(&m.files[0]);
-        let tag = url.strip_prefix("https://github.com/yt-dlp/yt-dlp/releases/download/").and_then(|rest| rest.strip_suffix("/yt-dlp_macos"));
-        assert!(tag.is_some_and(|t| !t.is_empty() && !t.contains('/')), "{url}");
-        assert!(m.files[0].pinned(), "{}: a tool from elsewhere is always pinned", m.files[0].name);
-        let ours = "https://github.com/lucacadalora/oyenza-studio/releases/download";
-        for (f, name) in m.files[1..].iter().zip(["qjs", "ffmpeg", "NOTICE.txt"]) {
-            assert_eq!(m.url(f), format!("{ours}/addon-downloader-mac-1/{name}"));
-        }
-    }
-
-    #[test]
     fn an_add_on_with_a_placeholder_file_stays_off() {
         const SOON: Addon = Addon {
             id: "soon",
@@ -619,7 +488,6 @@ mod tests {
                 AddonFile { name: "tool.exe", size: 2_151_363, sha256: "2aeabf0092c3262d6b2609824418f7dd7ed1f1df939f73b2b15645230cac0d77", url: None },
                 AddonFile { name: "NOTICE.txt", size: 0, sha256: "", url: None },
             ],
-            pro: false,
         };
         let tool = SOON.files[0];
         assert!(tool.pinned() && !SOON.files[1].pinned() && !SOON.pinned());
@@ -642,14 +510,6 @@ mod tests {
         assert_eq!(s.line(&SOON, false), "This version can't get its files yet, so it stays off.");
         assert_eq!(s.line(&SOON, true), s.line(&SOON, false));
         assert!(ja_offer(s).is_some_and(|(_, click)| !click));
-    }
-
-    #[test]
-    fn the_downloaders_notices_are_the_ones_in_the_repo() {
-        let mac: &[u8] = include_bytes!("../../../addons/downloader-mac/NOTICE.txt");
-        let notice = DOWNLOADER.files.iter().find(|f| f.name == "NOTICE.txt").unwrap();
-        assert!(notice.matches(mac), "{}: size {} sha256 {}", DOWNLOADER.tag, mac.len(), sha256::hex(&sha256::sha256(mac)));
-        assert_eq!(DOWNLOADER.url(notice), format!("https://github.com/lucacadalora/oyenza-studio/releases/download/{}/NOTICE.txt", DOWNLOADER.tag));
     }
 
     #[test]
@@ -683,7 +543,6 @@ mod tests {
             mac_blurb: None,
             tag: "addon-big-1",
             files: &[AddonFile { name: "big.exe", size: 30_100_000, sha256: "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d", url: None }],
-            pro: false,
         };
         assert_eq!(fmt_bytes(BIG.size()), "30 MB", "its size on the page while it's off");
         assert_eq!(Status::Downloading { done: 12_345_678, total: BIG.size() }.line(&BIG, false), "Downloading · 12 MB of 30 MB");
