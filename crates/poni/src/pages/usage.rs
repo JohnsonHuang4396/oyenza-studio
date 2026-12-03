@@ -839,7 +839,7 @@ fn empty(ui: &mut Ui, st: &mut AppState, r: Rect) {
     // Looked for here: every service with something to read on the computer
     // (OpenCode Go and Kimi Code too, though they also take a key); a key:
     // every service that takes one. The worker's own rule decides which is which.
-    let dirs = usage::Dirs::sample(if cfg!(target_os = "macos") { usage::Os::Mac } else { usage::Os::Windows });
+    let dirs = usage::Dirs::sample(usage::Os::Mac);
     let ids = ProviderId::ALL.into_iter().filter(|id| *id != ProviderId::Oyenza);
     let found: Vec<ProviderId> = ids.clone().filter(|id| !usage::pace::typed_key_only(&usage::provider(*id).wants(&dirs), false)).collect();
     let keyed: Vec<ProviderId> = ids.filter(|id| usage::provider(*id).takes_key().is_some()).collect();
@@ -1420,7 +1420,7 @@ fn soon(retry_after_s: Option<u64>) -> String {
 /// What a still picture of the AI tab shows (the self-test's, the Mac
 /// renders'). All of it made up, on the picture's own clock.
 // The Mac renders (`mac/render.rs`) take these once the Mac lane wires them.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Picture {
     /// Codex, Claude Code (past the notice line on its 5-hour limit),
@@ -1446,7 +1446,7 @@ pub enum Picture {
     Key,
 }
 
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[allow(dead_code)]
 impl Picture {
     pub const ALL: [Picture; 8] = [Picture::Plans, Picture::Troubles, Picture::Empty, Picture::Looking, Picture::Connect, Picture::Inference, Picture::Services, Picture::Key];
 
@@ -1469,7 +1469,7 @@ impl Picture {
 /// clock (`st.unix`, `st.local`), every glide at its end. Sets `st.usage`,
 /// `settings.usage` and `st.ui.usage` whole, so a picture never carries
 /// another's state; the caller puts the island on the AI tab.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[allow(dead_code)]
 pub fn picture(st: &mut AppState, shows: Picture, now: f64) {
     use studio_usage::WindowKind::{Monthly, Session, Weekly};
     use ProviderId::*;

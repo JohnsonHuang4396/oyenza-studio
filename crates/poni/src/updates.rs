@@ -34,7 +34,7 @@ use poni_core::update::Download;
 use std::path::PathBuf;
 
 /// Which download is this system's.
-const MAC: bool = cfg!(target_os = "macos");
+const MAC: bool = true;
 /// How long the island shows "Updated to" ("Update available" stays until
 /// Update or Hide).
 const UPDATED_S: f64 = 10.0;
@@ -289,15 +289,12 @@ impl Updater {
     /// a Mac the app taken out of the DMG, next to it.
     fn ready_path(&self, d: &Download) -> PathBuf {
         let file = self.setups.join(d.file_name());
-        #[cfg(target_os = "macos")]
-        let file = crate::services::update::staged(&file);
-        file
+        crate::services::update::staged(&file)
     }
 
     /// The offered version's download, if it is on disk and checks out: a
     /// Mac opens the DMG for a drag by hand when Install can't put the app
     /// in place.
-    #[cfg(target_os = "macos")]
     pub fn downloaded(&self, st: &AppState) -> Option<PathBuf> {
         let d = st.update.offer.as_ref()?.download(MAC)?;
         let path = self.setups.join(d.file_name());
@@ -419,9 +416,6 @@ pub fn pending_install() -> bool {
     memory.install_on_start.clear();
     save(&path, &memory);
     let file = setup_dir().join(d.file_name());
-    #[cfg(windows)]
-    let installed = crate::services::update::install(&file, &d);
-    #[cfg(target_os = "macos")]
     let installed = crate::services::update::stage(&file, &d).and_then(|app| crate::services::update::install(&app, d.version().unwrap_or_default()));
     match installed {
         Ok(()) => {
@@ -482,227 +476,3 @@ pub fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-#[cfg(all(test, windows))]
-mod tests {
-    use super::*;
-    use poni_core::settings::Settings;
-    use poni_core::store::Store;
-
-    /// A temporary folder for `update.json` and the Setups.
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("poni-updates-test-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("setups")).unwrap();
-        dir
-    }
-
-    /// A later release than this build, remembered from an earlier look.
-    fn remembered(dir: &std::path::Path, setup: &[u8]) -> PathBuf {
-        let next = format!("{}.99", VERSION);
-        let repo = "https://github.com/lucacadalora/oyenza-studio/releases";
-        let d = Download {
-            url: format!("{repo}/download/v{next}/Oyenza-Studio-Setup-{next}.exe"),
-            size: setup.len() as u64,
-            sha256: poni_core::sha256::hex(&poni_core::sha256::sha256(setup)),
-        };
-        let rel = Release { version: next.clone(), date: String::new(), headline: "Next".into(), notes: format!("{repo}/tag/v{next}"), windows: Some(d), mac: None };
-        let memory = Memory { checked: 1, latest: Some(rel), ran: VERSION.into(), ..Memory::default() };
-        let path = dir.join("update.json");
-        save(&path, &memory);
-        path
-    }
-
-    #[test]
-    fn windows_downloads_first_then_tells() {
-        let dir = folder("first");
-        let path = remembered(&dir, b"setup bytes");
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path, dir.join("setups"), &mut st, 10);
-        assert!(st.update.offer.is_some() && !st.update.ready);
-        // Nothing on the island before the Setup is asked for, or while it comes.
-        assert!(!u.announce(&mut st, true));
-        let (d, setup) = u.want_setup(&mut st).expect("the Setup to download");
-        assert!(u.want_setup(&mut st).is_none(), "once");
-        assert!(!u.announce(&mut st, true));
-        std::fs::write(&setup, b"setup bytes").unwrap();
-        u.fetched(&mut st, Ok(setup.clone()));
-        assert!(st.update.ready);
-        assert_eq!(u.ready_setup(&st).map(|(p, _)| p), Some(setup.clone()));
-        assert!(u.announce(&mut st, true), "now it tells");
-        // Install refuses a Setup that changed after the download.
-        std::fs::write(&setup, b"setup bytez").unwrap();
-        assert!(crate::services::update::install(&setup, &d).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_failed_download_tells_with_the_release_page_and_tries_again() {
-        let dir = folder("failed");
-        let path = remembered(&dir, b"setup bytes");
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path, dir.join("setups"), &mut st, 10);
-        assert!(u.want_setup(&mut st).is_some());
-        u.fetched(&mut st, Err("offline".into()));
-        assert!(!st.update.ready && u.ready_setup(&st).is_none());
-        assert!(u.announce(&mut st, true));
-        assert!(u.want_setup(&mut st).is_some(), "the next look tries again");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn check_for_updates_says_up_to_date_or_that_it_couldnt_look() {
-        let dir = folder("ask");
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(dir.join("update.json"), dir.join("setups"), &mut st, 10);
-        let now = unix_now();
-        assert!(u.ask(now), "a read starts at once");
-        u.begin();
-        assert!(!u.ask(now), "not a second one while it runs");
-        let repo = "https://github.com/lucacadalora/oyenza-studio/releases";
-        let this = Release { version: VERSION.into(), date: String::new(), headline: "This".into(), notes: format!("{repo}/tag/v{VERSION}"), windows: None, mac: None };
-        assert!(!u.checked(&mut st, Ok(this), now));
-        assert_eq!(st.notice.as_ref().map(|n| n.title.as_str()), Some("Oyenza Studio is up to date"));
-        assert!(st.notice.as_ref().is_some_and(|n| n.subtitle.contains(VERSION)));
-        st.notice = None;
-        assert!(u.ask(now));
-        u.begin();
-        assert!(!u.checked(&mut st, Err("offline".into()), now));
-        assert_eq!(st.notice.as_ref().map(|n| n.title.as_str()), Some("Couldn't check for updates"));
-        // The hourly looks say nothing.
-        st.notice = None;
-        u.begin();
-        assert!(!u.checked(&mut st, Err("offline".into()), now));
-        assert!(st.notice.is_none());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn check_for_updates_opens_the_sheet_once_the_setup_is_in() {
-        let dir = folder("ask-new");
-        let path = remembered(&dir, b"setup bytes");
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path, dir.join("setups"), &mut st, 10);
-        let rel = st.update.offer.clone().expect("a later version");
-        let now = unix_now();
-        assert!(u.ask(now));
-        u.begin();
-        assert!(!u.checked(&mut st, Ok(rel.clone()), now), "the Setup comes first");
-        assert_eq!(st.notice.as_ref().map(|n| (n.title.as_str(), n.title_dim.as_str())), Some(("Downloading", rel.version.as_str())));
-        let (_, setup) = u.want_setup(&mut st).expect("the Setup to download");
-        std::fs::write(&setup, b"setup bytes").unwrap();
-        assert!(u.fetched(&mut st, Ok(setup)), "now the sheet opens");
-        assert!(st.update.sheet && st.update.ready && st.notice.is_none());
-        assert!(!u.announce(&mut st, true), "and no notice for that version afterwards");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Download the offered Setup, so the island tells about it.
-    fn fetch(u: &mut Updater, st: &mut AppState) {
-        let (_, setup) = u.want_setup(st).expect("the Setup to download");
-        std::fs::write(&setup, b"setup bytes").unwrap();
-        u.fetched(st, Ok(setup));
-    }
-
-    #[test]
-    fn a_new_versions_notice_stays_until_update_or_hide() {
-        let dir = folder("stays");
-        let path = remembered(&dir, b"setup bytes");
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path.clone(), dir.join("setups"), &mut st, 10);
-        assert!(st.update.looks, "a copy with an updater has Check now");
-        fetch(&mut u, &mut st);
-        assert!(u.announce(&mut st, true));
-        assert!(st.notice.as_ref().is_some_and(|n| n.until.is_infinite()), "no time limit");
-        // Another notice took its place: it comes back once the island is free.
-        st.notice = None;
-        assert!(u.announce(&mut st, true));
-        // Still up at quit: the next start tells again.
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path.clone(), dir.join("setups"), &mut st, 10);
-        fetch(&mut u, &mut st);
-        assert!(u.announce(&mut st, true));
-        // Hide: gone, and not again for this version, not even after a restart.
-        u.seen(&mut st);
-        assert!(st.notice.is_none());
-        assert!(!u.announce(&mut st, true));
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path, dir.join("setups"), &mut st, 10);
-        fetch(&mut u, &mut st);
-        assert!(!u.announce(&mut st, true));
-        assert!(st.update.offer.is_some(), "Settings and the menu still offer it");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_update_sheet_counts_as_seen() {
-        let dir = folder("sheet");
-        let path = remembered(&dir, b"setup bytes");
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path, dir.join("setups"), &mut st, 10);
-        fetch(&mut u, &mut st);
-        assert!(u.announce(&mut st, true));
-        // The menu's "Update to" line (or Settings' Update) opens the sheet
-        // while the notice is up: the notice goes with it.
-        st.open_update();
-        assert!(!u.announce(&mut st, false));
-        assert!(st.notice.is_none());
-        st.update.sheet = false;
-        assert!(!u.announce(&mut st, true));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn check_now_answers_in_settings_not_on_the_island() {
-        let dir = folder("check-now");
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(dir.join("update.json"), dir.join("setups"), &mut st, 10);
-        let now = unix_now();
-        let repo = "https://github.com/lucacadalora/oyenza-studio/releases";
-        let this = Release { version: VERSION.into(), date: String::new(), headline: "This".into(), notes: format!("{repo}/tag/v{VERSION}"), windows: None, mac: None };
-        st.update.said = Some(Said::Checking);
-        assert!(u.ask(now));
-        u.begin();
-        assert!(!u.checked(&mut st, Ok(this), now));
-        assert_eq!(st.update.said, Some(Said::UpToDate));
-        assert!(st.notice.is_none());
-        st.update.said = Some(Said::Checking);
-        assert!(u.ask(now));
-        u.begin();
-        assert!(!u.checked(&mut st, Err("offline".into()), now));
-        assert_eq!(st.update.said, Some(Said::Failed));
-        assert!(st.notice.is_none());
-        // A new version: Settings shows its row at once, and the sheet opens
-        // once the Setup is in.
-        let dir2 = folder("check-now-new");
-        let path = remembered(&dir2, b"setup bytes");
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path, dir2.join("setups"), &mut st, 10);
-        let rel = st.update.offer.clone().expect("a later version");
-        st.update.said = Some(Said::Checking);
-        assert!(u.ask(now));
-        u.begin();
-        assert!(!u.checked(&mut st, Ok(rel), now));
-        assert!(st.update.said.is_none() && st.notice.is_none());
-        let (_, setup) = u.want_setup(&mut st).expect("the Setup to download");
-        std::fs::write(&setup, b"setup bytes").unwrap();
-        assert!(u.fetched(&mut st, Ok(setup)), "the sheet opens");
-        assert!(st.update.sheet);
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::remove_dir_all(&dir2);
-    }
-
-    #[test]
-    fn install_on_next_start_is_remembered_and_old_setups_go() {
-        let dir = folder("next");
-        let path = remembered(&dir, b"setup bytes");
-        std::fs::write(dir.join("setups/Oyenza-Studio-Setup-0.0.1.exe"), b"old").unwrap();
-        let mut st = AppState::new(Settings::default(), Store::default());
-        let mut u = Updater::open(path.clone(), dir.join("setups"), &mut st, 10);
-        assert!(!dir.join("setups/Oyenza-Studio-Setup-0.0.1.exe").exists(), "an older version's Setup goes at start");
-        u.install_on_next_start(&mut st);
-        assert!(st.update.next_start);
-        let (memory, _) = load_json::<Memory>(&path);
-        assert_eq!(memory.pending_install(VERSION).map(|r| r.version.clone()), st.update.offer.as_ref().map(|r| r.version.clone()));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}

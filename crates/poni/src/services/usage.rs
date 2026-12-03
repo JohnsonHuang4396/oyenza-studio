@@ -765,16 +765,9 @@ impl Worker {
 /// The services a look goes through, with their places in `ProviderId::ALL`.
 /// On a Mac, a service that starts a program (Antigravity's `agy`, seconds
 /// long) comes after all the others, so their cards don't wait for it.
-#[cfg(target_os = "macos")]
 fn look_order() -> impl Iterator<Item = (usize, &'static dyn Provider)> {
     let all = usage::all().into_iter().enumerate();
     all.clone().filter(|(_, p)| !p.runs_programs()).chain(all.filter(|(_, p)| p.runs_programs()))
-}
-
-/// Windows starts no program for the tab: the services in their own order.
-#[cfg(not(target_os = "macos"))]
-fn look_order() -> impl Iterator<Item = (usize, &'static dyn Provider)> {
-    usage::all().into_iter().enumerate()
 }
 
 /// A service's place in `ProviderId::ALL`, and so in the worker's list.
@@ -845,58 +838,28 @@ fn trouble_words(t: &Trouble) -> String {
 /// a key typed into the tab is the way in.
 fn dirs() -> Dirs {
     let var = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
-    #[cfg(target_os = "macos")]
-    let (os, home, config, local) = {
-        let home = var("HOME").unwrap_or_default();
-        let lib = home.join("Library");
-        (Os::Mac, home, lib.join("Application Support"), lib.join("Caches"))
-    };
-    #[cfg(not(target_os = "macos"))]
-    let (os, home, config, local) = {
-        let home = var("USERPROFILE").unwrap_or_default();
-        let config = var("APPDATA").unwrap_or_else(|| home.join("AppData").join("Roaming"));
-        let local = var("LOCALAPPDATA").unwrap_or_else(|| home.join("AppData").join("Local"));
-        (Os::Windows, home, config, local)
-    };
+    let home = var("HOME").unwrap_or_default();
+    let lib = home.join("Library");
+    let (os, config, local) = (Os::Mac, lib.join("Application Support"), lib.join("Caches"));
     let env = pace::env_names().into_iter().filter_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()).map(|v| (k.to_string(), v))).collect();
     Dirs { os, home, config, local, env }
 }
 
-/// What the inference dashboard lists this computer as: the PC's name, or
-/// the Mac's as System Settings › General › About shows it.
-#[cfg(not(target_os = "macos"))]
-fn computer_name() -> String {
-    std::env::var("COMPUTERNAME").unwrap_or_default()
-}
-
-#[cfg(target_os = "macos")]
+/// What the inference dashboard lists this computer as: the Mac's name as
+/// System Settings › General › About shows it.
 fn computer_name() -> String {
     crate::services::phonedrop::computer_name().unwrap_or_default()
 }
 
 /// The Claude app, through its own link.
-#[cfg(not(target_os = "macos"))]
-fn open_claude_app() {
-    crate::shell::open_claude_app();
-}
-
-#[cfg(target_os = "macos")]
 fn open_claude_app() {
     crate::services::open("claude://");
-}
-
-/// `claude auth login` in a console window: `program`, or `claude` as PATH
-/// finds it.
-#[cfg(not(target_os = "macos"))]
-fn run_login(program: Option<PathBuf>) {
-    crate::shell::run_in_console(program.as_deref().unwrap_or("claude".as_ref()), "auth login");
 }
 
 /// `claude auth login` in Terminal, which runs a `.command` file it's handed:
 /// one in Studio's cache folder that only the person can read or run.
 /// Without a known `program`, their login shell finds `claude` (a Mac app
 /// started from the Dock has no PATH of theirs).
-#[cfg(target_os = "macos")]
 fn run_login(program: Option<PathBuf>) {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
@@ -919,22 +882,14 @@ fn run_login(program: Option<PathBuf>) {
 /// One keychain item, through the Mac's reader (`services::keychain`), which
 /// keeps macOS's prompt in hand itself: at most once per opening of the tab,
 /// never from the background, a Deny kept until Refresh.
-#[cfg(target_os = "macos")]
 fn keychain_item(service: &str, account: Option<&str>) -> Got {
     crate::services::keychain::read(service, account)
-}
-
-/// Windows has no keychain.
-#[cfg(not(target_os = "macos"))]
-fn keychain_item(_service: &str, _account: Option<&str>) -> Got {
-    Got::Missing
 }
 
 /// One of the programs a reader may run (`studio_usage::Cli`; the Mac's
 /// `services::agy` does it). A program that asked for a browser sign-in
 /// answers 401 and is not run again until Refresh (`held`): the reader hears
 /// 401 meanwhile, as if it had run.
-#[cfg(target_os = "macos")]
 fn run_program(cli: Cli, dirs: &Dirs, held: &mut bool) -> Result<Reply, NetFail> {
     if *held {
         return Ok(Reply { status: 401, body: String::new(), retry_after_s: None });
@@ -946,217 +901,8 @@ fn run_program(cli: Cli, dirs: &Dirs, held: &mut bool) -> Result<Reply, NetFail>
     answer
 }
 
-/// Windows runs no program for the AI tab yet.
-#[cfg(not(target_os = "macos"))]
-fn run_program(_cli: Cli, _dirs: &Dirs, _held: &mut bool) -> Result<Reply, NetFail> {
-    Err(NetFail::Other("no program to run".into()))
-}
-
-/// What an Electron app sealed, opened by Windows ([`Want::Unseal`]).
-#[cfg(windows)]
-fn unseal(sealed: &[u8], key: Option<&[u8]>) -> Got {
-    crate::services::secret::open_electron(sealed, key).and_then(|b| String::from_utf8(b).ok()).map_or(Got::Missing, Got::Text)
-}
-
-/// A Mac opens them itself, with the keychain's password.
-#[cfg(not(windows))]
+/// A Mac opens sealed Electron items itself, with the keychain's password.
 fn unseal(_sealed: &[u8], _key: Option<&[u8]>) -> Got {
     Got::Missing
 }
 
-#[cfg(all(test, windows))]
-mod tests {
-    use super::*;
-    use crate::events::SendHwnd;
-    use studio_usage::{Money, Source, Window, WindowKind};
-    use std::sync::mpsc::{channel, Receiver};
-
-    const NOW: i64 = 1_793_077_200;
-
-    fn worker() -> (Worker, Receiver<AppEvent>) {
-        let (tx, rx) = channel();
-        (Worker::new(EventSink::new(tx, SendHwnd(0))), rx)
-    }
-
-    fn told(rx: &Receiver<AppEvent>) -> Vec<UsageEvent> {
-        rx.try_iter()
-            .filter_map(|e| match e {
-                AppEvent::Usage(u) => Some(u),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn ran(outcome: Outcome, asked: usize) -> pace::Run {
-        pace::Run { outcome: Some(outcome), asked, broke: None, unsent: false }
-    }
-
-    fn codex(source: Source, as_of: i64, used: f32) -> Snapshot {
-        let mut s = Snapshot::new(ProviderId::Codex, as_of, source);
-        s.windows.push(Window::new(WindowKind::Session, "5-hour", used).resets(Some(NOW + 3600)).length(Some(18_000)));
-        s
-    }
-
-    /// The worker hears a reading as it is taken, so the clock is the
-    /// reading's own time (NOW for a trouble).
-    fn heard(w: &mut Worker, id: ProviderId, reach: Reach, run: pace::Run) -> Vec<Alert> {
-        let now = match &run.outcome {
-            Some(Ok(s)) => s.as_of,
-            _ => NOW,
-        };
-        w.heard_at(at(id), usage::provider(id), reach, run, now)
-    }
-
-    fn reading(ev: &UsageEvent) -> &Outcome {
-        match ev {
-            UsageEvent::Reading { outcome, .. } => outcome,
-            other => panic!("not a reading: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn readings_are_kept_and_told_but_never_needs_online() {
-        let (mut w, rx) = worker();
-        let online = codex(Source::Online, NOW, 0.4);
-        heard(&mut w, ProviderId::Codex, Reach::Online, ran(Ok(online.clone()), 1));
-        assert_eq!(told(&rx).iter().map(reading).collect::<Vec<_>>(), [&Ok(online.clone())]);
-        // A log line older than the server's answer: the tab keeps the answer.
-        heard(&mut w, ProviderId::Codex, Reach::Local, ran(Ok(codex(Source::Local, NOW - 60, 0.3)), 0));
-        assert_eq!(told(&rx).iter().map(reading).collect::<Vec<_>>(), [&Ok(online.clone())]);
-        // A newer one replaces it.
-        let newer = codex(Source::Local, NOW + 30, 0.45);
-        heard(&mut w, ProviderId::Codex, Reach::Local, ran(Ok(newer.clone()), 0));
-        assert_eq!(told(&rx).iter().map(reading).collect::<Vec<_>>(), [&Ok(newer.clone())]);
-        // "Not asked online yet" is never told.
-        heard(&mut w, ProviderId::Codex, Reach::Local, ran(Err(Trouble::NeedsOnline), 0));
-        assert!(told(&rx).is_empty());
-        // A trouble is told and keeps the numbers; a sign-in that's gone drops them.
-        heard(&mut w, ProviderId::Codex, Reach::Online, ran(Err(Trouble::Offline), 1));
-        assert_eq!(told(&rx).iter().map(reading).collect::<Vec<_>>(), [&Err(Trouble::Offline)]);
-        assert_eq!(w.svcs[at(ProviderId::Codex)].kept, Some(newer));
-        heard(&mut w, ProviderId::Codex, Reach::Online, ran(Err(Trouble::SignedOut), 1));
-        assert_eq!(told(&rx).iter().map(reading).collect::<Vec<_>>(), [&Err(Trouble::SignedOut)]);
-        assert_eq!(w.svcs[at(ProviderId::Codex)].kept, None);
-        // So does an account switched off on the service's side.
-        heard(&mut w, ProviderId::Codex, Reach::Online, ran(Ok(online.clone()), 1));
-        heard(&mut w, ProviderId::Codex, Reach::Online, ran(Err(Trouble::Disabled), 1));
-        assert_eq!(w.svcs[at(ProviderId::Codex)].kept, None);
-    }
-
-    #[test]
-    fn a_rule_breaker_changes_nothing() {
-        let (mut w, rx) = worker();
-        let online = codex(Source::Online, NOW, 0.4);
-        heard(&mut w, ProviderId::Codex, Reach::Online, ran(Ok(online.clone()), 1));
-        told(&rx);
-        let broke = pace::Run { outcome: None, asked: 4, broke: Some("asked its server more than 4 times in one refresh"), unsent: false };
-        heard(&mut w, ProviderId::Codex, Reach::Online, broke);
-        assert!(told(&rx).is_empty());
-        assert_eq!(w.svcs[at(ProviderId::Codex)].kept, Some(online));
-        assert!(w.svcs[at(ProviderId::Codex)].warned);
-    }
-
-    #[test]
-    fn notices_speak_only_when_they_are_on() {
-        let (mut w, _rx) = worker();
-        w.watch.notices = true;
-        // The first reading only sets where things stand.
-        assert!(heard(&mut w, ProviderId::Codex, Reach::Online, ran(Ok(codex(Source::Online, NOW, 0.5)), 1)).is_empty());
-        let alerts = heard(&mut w, ProviderId::Codex, Reach::Online, ran(Ok(codex(Source::Online, NOW + 120, 0.85)), 1));
-        assert_eq!((alerts.len(), alerts.first().map(|a| a.provider)), (1, Some(ProviderId::Codex)), "{alerts:?}");
-        // Said once a period.
-        assert!(heard(&mut w, ProviderId::Codex, Reach::Online, ran(Ok(codex(Source::Online, NOW + 240, 0.86)), 1)).is_empty());
-        // Past the line with the notices off: nothing on the island, and
-        // nothing old to say once they come back on.
-        let (mut off, _rx2) = worker();
-        heard(&mut off, ProviderId::Codex, Reach::Online, ran(Ok(codex(Source::Online, NOW, 0.5)), 1));
-        assert!(heard(&mut off, ProviderId::Codex, Reach::Online, ran(Ok(codex(Source::Online, NOW + 120, 0.85)), 1)).is_empty());
-        off.watch.notices = true;
-        assert!(heard(&mut off, ProviderId::Codex, Reach::Online, ran(Ok(codex(Source::Online, NOW + 240, 0.86)), 1)).is_empty());
-    }
-
-    #[test]
-    fn the_inference_card_names_its_account() {
-        let (mut w, rx) = worker();
-        let mut s = Snapshot::new(ProviderId::Oyenza, NOW, Source::Online);
-        s.account = Some("a•••@example.com".into());
-        s.balance = Some(Money::usd(4.2));
-        heard(&mut w, ProviderId::Oyenza, Reach::Online, ran(Ok(s.clone()), 1));
-        let evs = told(&rx);
-        assert!(evs.contains(&UsageEvent::Link(InferenceLink::On { account: "a•••@example.com".into() })), "{evs:?}");
-        // A summary without one keeps the name it had.
-        s.account = None;
-        heard(&mut w, ProviderId::Oyenza, Reach::Online, ran(Ok(s), 1));
-        assert!(!told(&rx).iter().any(|e| matches!(e, UsageEvent::Link(_))));
-        assert_eq!(w.link, InferenceLink::On { account: "a•••@example.com".into() });
-        // A refused key keeps the link (the card says "Connect again"); a key
-        // that's gone ends it.
-        heard(&mut w, ProviderId::Oyenza, Reach::Online, ran(Err(Trouble::Refused), 1));
-        assert!(!told(&rx).iter().any(|e| matches!(e, UsageEvent::Link(_))));
-        heard(&mut w, ProviderId::Oyenza, Reach::Local, ran(Err(Trouble::NeedsKey), 0));
-        assert!(told(&rx).contains(&UsageEvent::Link(InferenceLink::Off)));
-        // A disconnect the server never heard keeps saying so through the
-        // next look (no key here either way).
-        w.link = InferenceLink::Failed(oyenza::UNTOLD.into());
-        heard(&mut w, ProviderId::Oyenza, Reach::Local, ran(Err(Trouble::NeedsKey), 0));
-        assert_eq!(w.link, InferenceLink::Failed(oyenza::UNTOLD.into()));
-    }
-
-    #[test]
-    fn which_services_a_look_reads() {
-        let (mut w, _rx) = worker();
-        // Pretend nothing is set, whatever this computer has.
-        w.dirs.env.clear();
-        let shown = |w: &Worker, id: ProviderId| {
-            let p = usage::provider(id);
-            w.shown(p, &p.wants(&w.dirs))
-        };
-        assert!(shown(&w, ProviderId::Codex));
-        // OpenRouter takes only a typed key (or its variable).
-        assert!(!shown(&w, ProviderId::OpenRouter));
-        w.keys.insert("openrouter");
-        assert!(shown(&w, ProviderId::OpenRouter));
-        w.keys.clear();
-        w.watch.added = picked(&["openrouter".into()]);
-        assert!(shown(&w, ProviderId::OpenRouter));
-        w.dirs.env.push(("OPENROUTER_API_KEY".into(), "sk-or-v1-test-token".into()));
-        w.watch.added = 0;
-        assert!(shown(&w, ProviderId::OpenRouter));
-        // Hidden is never read.
-        w.watch.hidden = picked(&["codex".into(), "openrouter".into()]);
-        assert!(!shown(&w, ProviderId::Codex) && !shown(&w, ProviderId::OpenRouter));
-        assert!(shown(&w, ProviderId::Claude));
-    }
-
-    #[test]
-    fn a_keychain_sign_in_isnt_gone_when_the_background_cant_ask() {
-        let (mut w, rx) = worker();
-        // A Mac's Claude Code: its sign-in in the keychain, nothing found here.
-        w.dirs = Dirs::sample(Os::Mac);
-        let (i, p) = (at(ProviderId::Claude), usage::provider(ProviderId::Claude));
-        let wants = p.wants(&w.dirs);
-        assert!(wants.iter().any(|x| matches!(x, Want::Keychain { .. })));
-        let kept = Snapshot::new(ProviderId::Claude, NOW, Source::Online);
-        w.svcs[i].kept = Some(kept.clone());
-        // The notices alone never ask the keychain: "missing" is "not asked yet".
-        w.refresh(i, p, &wants, Look::Notices);
-        assert!(told(&rx).is_empty());
-        assert_eq!(w.svcs[i].kept, Some(kept));
-        // With the tab open the keychain is asked, and its answer counts.
-        w.refresh(i, p, &wants, Look::Open);
-        assert_eq!(told(&rx).iter().map(reading).collect::<Vec<_>>(), [&Err(Trouble::NotFound)]);
-        assert_eq!(w.svcs[i].kept, None);
-    }
-
-    #[test]
-    fn the_worker_wakes_for_a_look_as_the_tab_opens() {
-        let (mut w, _rx) = worker();
-        assert_eq!(w.next_wait(), None);
-        w.saw(Watch { open: true, ..Watch::default() });
-        assert_eq!(w.next_wait(), Some(Duration::ZERO));
-        w.looks.begin(true, w.tick());
-        assert!(w.next_wait().is_some_and(|d| d > Duration::from_secs(50)));
-        w.saw(Watch::default());
-        assert_eq!(w.next_wait(), None);
-    }
-}

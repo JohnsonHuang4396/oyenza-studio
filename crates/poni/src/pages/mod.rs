@@ -1023,10 +1023,6 @@ mod tests {
         assert!(!tabs(&st).contains(&PageKind::Record), "a recorder that never wrote (1.0.0) can't read Record's links");
         st.store.recorder_island = true;
         let row = tabs(&st);
-        if cfg!(target_os = "macos") {
-            assert!(!row.contains(&PageKind::Record), "Windows only for now");
-            return;
-        }
         assert!(row.contains(&PageKind::Record), "installing the recorder is the switch");
         assert_eq!(row.last(), Some(&PageKind::Addons));
         st.settings.set_addon("recorder", false);

@@ -58,8 +58,8 @@ const PRICING_URL: &str = "https://studio.oyenza.com/#pricing";
 /// The add-ons this app has, in the page's order: all of them, on Windows
 /// and on the Mac (whose Prayer times use macOS's location and sounds).
 pub const OFFERED: &[&Addon] = &addons::ALL;
-/// The lines name the Mac ("on this Mac") and leave out Windows' reasons.
-const MAC: bool = cfg!(target_os = "macos");
+/// macOS build.
+const MAC: bool = true;
 
 pub fn height(st: &AppState) -> f32 {
     let n = rows(st).len();

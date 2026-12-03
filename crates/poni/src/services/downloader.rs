@@ -39,23 +39,6 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-#[cfg(windows)]
-use std::os::windows::io::AsRawHandle;
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-#[cfg(windows)]
-use windows::core::PCWSTR;
-#[cfg(windows)]
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-#[cfg(windows)]
-use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
-#[cfg(windows)]
-use windows::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-};
-#[cfg(windows)]
-use windows::Win32::System::Threading::{OpenThread, ResumeThread, BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME};
 
 /// Progress reaches the island at most this often per download (yt-dlp
 /// prints a line for every block it reads); the newest one waiting goes next.
@@ -225,45 +208,6 @@ fn download(req: &Request, run: &Run, runs: &Runs, sink: &EventSink) -> bool {
     ok
 }
 
-/// Start yt-dlp suspended, put it in the job, then let it run: what it
-/// starts (the loader starts Python at once) is in the job from the start.
-/// Its stdout and stderr share one pipe, so one thread reads both in order.
-#[cfg(windows)]
-fn spawn(exe: &str, args: &[String], temp: &Path, run: &Run) -> io::Result<(PipeReader, Child)> {
-    let (out, into) = io::pipe()?;
-    let mut cmd = Command::new(exe);
-    cmd.args(args)
-        .env("PYTHONUTF8", "1")
-        .env("PYTHONIOENCODING", "utf-8")
-        // Where the loader unpacks Python, and Python's own temporary files.
-        .env("TEMP", temp)
-        .env("TMP", temp)
-        .stdin(Stdio::null())
-        .stdout(into.try_clone()?)
-        .stderr(into)
-        // No console window (what yt-dlp starts shares its hidden console),
-        // below normal priority (so is what it starts), and suspended until
-        // it is in the job.
-        .creation_flags((CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS | CREATE_SUSPENDED).0);
-    let mut child = cmd.spawn()?;
-    // `cmd` held the pipe's writing end: with it gone, the output ends once
-    // yt-dlp and what inherited it from yt-dlp have closed theirs.
-    drop(cmd);
-    // SAFETY: the process handle stays open as long as `child`.
-    if let Err(e) = unsafe { AssignProcessToJobObject(run.job.0, HANDLE(child.as_raw_handle())) } {
-        let _ = child.kill();
-        return Err(e.into());
-    }
-    if run.stopped.load(Ordering::SeqCst) {
-        // Stopped while it started: it ends before running.
-        run.job.end();
-    } else if let Err(e) = resume(child.id()) {
-        run.job.end();
-        return Err(e);
-    }
-    Ok((out, child))
-}
-
 /// Start yt-dlp as the leader of a process group of its own: what it starts
 /// (the loader's Python, QuickJS, FFmpeg) joins the group, which one signal
 /// reaches whole ([`Job::end`]). The group is set before yt-dlp runs its
@@ -288,8 +232,8 @@ fn spawn(exe: &str, args: &[String], temp: &Path, run: &Run) -> io::Result<(Pipe
     // yt-dlp and what inherited it from yt-dlp have closed theirs.
     drop(cmd);
     let group = child.id() as i32;
-    // Below normal priority, as on Windows: what it starts inherits it (the
-    // loader is still unpacking when this runs).
+    // Below normal priority: what it starts inherits it (the loader is still
+    // unpacking when this runs).
     // SAFETY: a plain call on a group of ours.
     unsafe { setpriority(PRIO_PGRP, group as u32, BELOW_NORMAL) };
     run.job.group.store(group, Ordering::SeqCst);
@@ -298,35 +242,6 @@ fn spawn(exe: &str, args: &[String], temp: &Path, run: &Run) -> io::Result<(Pipe
         run.job.end();
     }
     Ok((out, child))
-}
-
-/// Let suspended process `pid` run. std keeps no handle to its first thread,
-/// so it is found in a snapshot of the system's threads (a new process has
-/// only that one).
-#[cfg(windows)]
-fn resume(pid: u32) -> io::Result<()> {
-    // SAFETY: plain calls on handles opened and closed here.
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)?;
-        let mut t = THREADENTRY32 { dwSize: std::mem::size_of::<THREADENTRY32>() as u32, ..Default::default() };
-        let mut resumed = false;
-        let mut more = Thread32First(snap, &mut t).is_ok();
-        while more {
-            if t.th32OwnerProcessID == pid {
-                if let Ok(h) = OpenThread(THREAD_SUSPEND_RESUME, false, t.th32ThreadID) {
-                    resumed |= ResumeThread(h) != u32::MAX;
-                    let _ = CloseHandle(h);
-                }
-            }
-            more = Thread32Next(snap, &mut t).is_ok();
-        }
-        let _ = CloseHandle(snap);
-        if resumed {
-            Ok(())
-        } else {
-            Err(io::Error::other("its first thread wasn't found"))
-        }
-    }
 }
 
 /// Pass yt-dlp's output on, line by line, until it ends.
@@ -472,52 +387,6 @@ fn tidy(folder: &Path, video: &str, id: u64, runs: &Runs) {
         std::thread::sleep(Duration::from_millis(100));
     }
     crate::pinfo!("downloader: {id}: {gone} unfinished file(s) deleted");
-}
-
-/// A job object whose processes all end with it: when `end` is called, or
-/// when its last handle closes (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), even if
-/// Poni itself is ended. What yt-dlp starts joins it on its own.
-#[cfg(windows)]
-struct Job(HANDLE);
-
-// SAFETY: a kernel handle, usable from any thread; closed once, in Drop.
-#[cfg(windows)]
-unsafe impl Send for Job {}
-#[cfg(windows)]
-unsafe impl Sync for Job {}
-
-#[cfg(windows)]
-impl Job {
-    fn new() -> windows::core::Result<Self> {
-        // SAFETY: plain calls; the Job owns the handle from here on.
-        unsafe {
-            let job = Job(CreateJobObjectW(None, PCWSTR::null())?);
-            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            // A tool that crashes ends quietly, without Windows' error dialog.
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
-            let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
-            SetInformationJobObject(job.0, JobObjectExtendedLimitInformation, (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), size)?;
-            Ok(job)
-        }
-    }
-
-    /// End every process in the job (none left: nothing happens).
-    fn end(&self) {
-        // SAFETY: our handle, open until Drop.
-        unsafe {
-            let _ = TerminateJobObject(self.0, 1);
-        }
-    }
-}
-
-#[cfg(windows)]
-impl Drop for Job {
-    fn drop(&mut self) {
-        // SAFETY: closed once, here.
-        unsafe {
-            let _ = CloseHandle(self.0);
-        }
-    }
 }
 
 /// How long a stopped download has to end by itself before SIGKILL.

@@ -24,15 +24,10 @@
 //! only, never the UI's or the log.
 
 use crate::events::{AppEvent, EventSink};
-#[cfg(target_os = "macos")]
 use crate::services::capture::Source;
 use crate::services::http::{Client, Method, MtaGuard};
 use crate::services::mic::MicError;
-#[cfg(windows)]
-use crate::services::mic::{self, Device};
 use poni_core::datetime::LocalDateTime;
-#[cfg(windows)]
-use poni_core::ielts::peak;
 use poni_core::ielts::WavWriter;
 use poni_core::notes::{self, CaptureIssue, Lang, Mixer, Problem, Reply, Saved, View, PART_SECS, RATE};
 use poni_core::notes_live::{self, Heard};
@@ -42,23 +37,15 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-#[cfg(windows)]
-use windows::Win32::Media::Audio::{eCapture, eConsole, eRender, EDataFlow, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT};
-#[cfg(windows)]
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
 
 pub(crate) const USER_AGENT: &str = concat!("OyenzaStudio/", env!("CARGO_PKG_VERSION"), " (+https://github.com/lucacadalora/oyenza-studio)");
 /// How long `start` waits for the devices to open.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5);
-/// How often the recording checks whether Windows' default devices changed.
+/// How often the recording checks whether default audio devices changed.
 const DEVICE_CHECK: Duration = Duration::from_secs(2);
-/// How often the recording empties its sources (a 500 ms device buffer, or
-/// the Mac's queues, leave room for a late wake-up).
+/// How often the recording empties its sources.
 const POLL: Duration = Duration::from_millis(40);
 const PART_SAMPLES: u64 = PART_SECS as u64 * RATE as u64;
-/// The level meters: the loudest sample of the last ~100 ms, eased down.
-#[cfg(windows)]
-const METER_FALL: f32 = 0.82;
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 /// A five-minute part (9.6 MB) on a slow uplink.
 const PART_TIMEOUT: Duration = Duration::from_secs(180);
@@ -147,99 +134,6 @@ impl Drop for Recording {
     }
 }
 
-/// One source: its device while it works, and when to look again when not.
-#[cfg(windows)]
-struct Source {
-    flow: EDataFlow,
-    what: &'static str,
-    dev: Option<Device>,
-    /// The default device it opened (Windows' id), to notice a new default.
-    id: Option<String>,
-    pcm: Vec<i16>,
-    level: f32,
-}
-
-#[cfg(windows)]
-impl Source {
-    fn mic() -> Source {
-        Source::new(eCapture, "notes: microphone")
-    }
-
-    fn pc() -> Source {
-        Source::new(eRender, "notes: the PC's sound")
-    }
-
-    fn new(flow: EDataFlow, what: &'static str) -> Source {
-        Source { flow, what, dev: None, id: None, pcm: Vec::with_capacity(RATE as usize / 4), level: 0.0 }
-    }
-
-    /// Not open, or Windows' default device changed (a headset plugged in, or
-    /// the one it had went away): open the default again.
-    fn moved(&self) -> bool {
-        self.dev.is_none() || default_id(self.flow) != self.id
-    }
-
-    fn open(&mut self) -> Result<(), MicError> {
-        if self.flow == eCapture && mic::privacy_denies() {
-            return Err(MicError::Denied);
-        }
-        let d = mic::open_endpoint(self.flow, self.what)?;
-        unsafe { d.client.Start() }.map_err(|e| mic::mic_error("the device didn't start", &e))?;
-        self.id = default_id(self.flow);
-        self.dev = Some(d);
-        Ok(())
-    }
-
-    fn close(&mut self) {
-        if let Some(d) = self.dev.take() {
-            unsafe {
-                let _ = d.client.Stop();
-            }
-        }
-    }
-
-    /// Everything the device has, as 16 kHz mono; on a failure the device
-    /// is let go (looked for again at the next device check).
-    fn read(&mut self) {
-        self.pcm.clear();
-        let Some(d) = self.dev.as_mut() else { return };
-        let r = (|| -> windows::core::Result<()> {
-            loop {
-                let frames = unsafe { d.capture.GetNextPacketSize() }?;
-                if frames == 0 {
-                    return Ok(());
-                }
-                let (mut data, mut n, mut flags) = (std::ptr::null_mut::<u8>(), 0u32, 0u32);
-                unsafe { d.capture.GetBuffer(&mut data, &mut n, &mut flags, None, None) }?;
-                if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || data.is_null() {
-                    d.downmix.silence(n as usize, &mut self.pcm);
-                } else {
-                    let bytes = unsafe { std::slice::from_raw_parts(data, n as usize * d.block) };
-                    d.downmix.push(bytes, &mut self.pcm);
-                }
-                unsafe { d.capture.ReleaseBuffer(n) }?;
-            }
-        })();
-        if let Err(e) = r {
-            crate::pwarn!("notes: {} went away (0x{:08X})", self.what, e.code().0 as u32);
-            self.close();
-        }
-        self.level = (self.level * METER_FALL).max(peak(&self.pcm));
-    }
-}
-
-/// Windows' default device of `flow` now, as its id.
-#[cfg(windows)]
-fn default_id(flow: EDataFlow) -> Option<String> {
-    unsafe {
-        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
-        let p = devices.GetDefaultAudioEndpoint(flow, eConsole).ok()?.GetId().ok()?;
-        let s = p.to_string().ok();
-        CoTaskMemFree(Some(p.0 as *const _));
-        s
-    }
-}
-
 /// Why neither source opened, going by the microphone's reason: a blocked
 /// microphone is the one the person can fix.
 fn issue(mic: &Result<(), MicError>) -> CaptureIssue {
@@ -290,10 +184,7 @@ impl Parts {
 /// The `poni-notes` thread: open both sources, say which did, then record
 /// until told to stop (or the longest meeting the server takes).
 fn capture(dir: &Path, shared: &Shared, sink: &EventSink, ready: mpsc::Sender<Result<(bool, bool), CaptureIssue>>) -> Result<Take, CaptureIssue> {
-    #[cfg(windows)]
-    let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let out = (|| {
-        let mut mic = Source::mic();
+    let mut mic = Source::mic();
         let mut pc = Source::pc();
         let (m, p) = (mic.open(), pc.open());
         if let (Err(em), Err(ep)) = (&m, &p) {
@@ -370,12 +261,6 @@ fn capture(dir: &Path, shared: &Shared, sink: &EventSink, ready: mpsc::Sender<Re
         let secs = parts.total as f64 / RATE as f64;
         crate::pinfo!("notes: recorded {secs:.0} s in {} part(s)", parts.done.len());
         Ok(Take { dir: dir.to_path_buf(), parts: parts.done, secs })
-    })();
-    #[cfg(windows)]
-    if com.is_ok() {
-        unsafe { CoUninitialize() };
-    }
-    out
 }
 
 /// Beside a meeting's parts: when it began, "2026-10-29 14:05" (local time).

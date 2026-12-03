@@ -391,12 +391,8 @@ const THEMES: [(Theme, &str, &str); 5] = [
     (Theme::Pill, "Pill", "Floats just below the top edge"),
     (Theme::Diorama, "Diorama", "A little place that keeps your day"),
 ];
-/// Start with Windows, or at login on a Mac (its menu bar says so).
-const AUTOSTART: (&str, &str) = if cfg!(target_os = "macos") {
-    ("Start at login", "Opens Oyenza Studio when you log in")
-} else {
-    ("Start with Windows", "Opens Oyenza Studio when you sign in")
-};
+/// Start at login on macOS.
+const AUTOSTART: (&str, &str) = ("Start at login", "Opens Oyenza Studio when you log in");
 const WIDTH_STEP: f32 = 20.0;
 const OFFSET_STEP: i32 = 100;
 /// Caffeine's Left at bedtime and Day limit rows: the least, the most and
@@ -484,16 +480,12 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
             ]
         }
         Section::Island => {
-            // The Mac's island goes where the notch is; the game readout is Windows'.
-            let mut shows = Vec::new();
-            if cfg!(windows) {
-                shows.push(item(Key::Display, "Display", Some("The screen the island hangs on"), Ctl::Choice(names(&DISPLAYS), chosen(&DISPLAYS, s.monitor))));
-            }
-            shows.push(item(Key::Fullscreen, "In full-screen apps", Some("Games and videos that fill the screen"), Ctl::Choice(names(&FULLSCREEN), chosen(&FULLSCREEN, s.hide_in_fullscreen))));
-            if cfg!(windows) {
-                shows.push(switch(Key::GameStats, "Show FPS, GPU and CPU over games", Some("Keeps the island on top of full-screen apps"), s.game_stats));
-                shows.push(switch(Key::GamePeek, "Only for a few seconds", Some("Then the island hides and adds no delay to the game"), s.game_peek));
-            }
+            let shows = vec![item(
+                Key::Fullscreen,
+                "In full-screen apps",
+                Some("Games and videos that fill the screen"),
+                Ctl::Choice(names(&FULLSCREEN), chosen(&FULLSCREEN, s.hide_in_fullscreen)),
+            )];
             vec![
                 Block::Group(
                     Some("Opening and closing"),
@@ -638,21 +630,6 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
             ),
         ],
     }
-}
-
-/// The widget id of `key`'s row in `section` (the self-test's film).
-#[cfg(windows)]
-pub fn row_id(section: Section, st: &AppState, key: Key) -> Option<u64> {
-    blocks(section, st).iter().enumerate().find_map(|(bi, b)| match b {
-        Block::Group(_, items) => items.iter().position(|it| it.key == key).map(|ri| wid_n(&format!("settingswin.row.{bi}"), ri as u64)),
-        _ => None,
-    })
-}
-
-/// The widget id of `section`'s row in the sidebar (the self-test's film).
-#[cfg(windows)]
-pub fn nav_id(st: &AppState, section: Section) -> Option<u64> {
-    sections(st).iter().position(|s| *s == section).map(|i| wid_n("settingswin.nav", i as u64))
 }
 
 /// Step a number of minutes: by 5, by 1 below 5.
@@ -900,12 +877,6 @@ impl View {
     /// The hit under `p` in the last frame.
     pub fn hit_at(&self, p: Point) -> Option<Hit> {
         self.hits.iter().rev().find(|h| h.rect.contains(p)).copied()
-    }
-
-    /// Where the widget `id` was in the last frame (the self-test's film).
-    #[cfg(windows)]
-    pub fn hit_rect(&self, id: u64) -> Option<Rect> {
-        self.hits.iter().find(|h| h.id == id).map(|h| h.rect)
     }
 
     /// The pointer's cursor over `p`.

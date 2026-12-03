@@ -688,12 +688,6 @@ fn logo(m: Mark) -> Option<Image> {
     LOGOS.with(|l| l.borrow_mut().get_or_insert_with(|| [decode(CALENDAR_PNG), decode(GMAIL_PNG)])[i].clone())
 }
 
-#[cfg(windows)]
-fn decode(png: &[u8]) -> Option<Image> {
-    crate::services::imaging::decode_bytes(png, 64).ok()
-}
-
-#[cfg(target_os = "macos")]
 fn decode(png: &[u8]) -> Option<Image> {
     crate::services::thumbs::decode(png, 64)
 }

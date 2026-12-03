@@ -68,10 +68,10 @@ const BOX_R: f32 = 6.0;
 const ICON_FILL: f32 = 0.72;
 const APP_ICON: f32 = 16.0;
 const PLACEHOLDER: &str = "–";
-/// Built for a Mac: macOS's words where they differ from Windows'.
-const MAC: bool = cfg!(target_os = "macos");
+/// Built for macOS.
+const MAC: bool = true;
 /// What the page says of a module the system gives no reading for.
-const UNREPORTED: &str = if MAC { "macOS doesn't report this on this Mac" } else { "Windows doesn't report this on this PC" };
+const UNREPORTED: &str = "macOS doesn't report this on this Mac";
 
 // Stats' colours: Windows' own time red, apps blue; performance cores indigo,
 // efficiency cores teal; reads and downloads blue, writes and uploads red.
@@ -115,8 +115,7 @@ fn modules(st: &AppState) -> Vec<Module> {
         Some(r) => (r.battery.is_some(), r.gpu.is_some()),
         None => (st.power.has_battery, st.ui.system_gpu),
     };
-    // Games is Windows' (it reads Windows' frame log).
-    let games = cfg!(windows);
+    let games = false;
     let power = st.ui.system_power && !battery;
     Module::ALL
         .into_iter()

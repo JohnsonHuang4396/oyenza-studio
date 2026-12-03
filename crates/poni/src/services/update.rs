@@ -18,9 +18,7 @@ use crate::events::{AppEvent, EventSink};
 use crate::services::addons::Job;
 use crate::services::http::Client;
 use poni_core::update::{self, Release};
-#[cfg(target_os = "macos")]
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "macos")]
 use std::process::Command;
 use std::time::Duration;
 
@@ -75,11 +73,7 @@ pub fn believe(text: &str) -> Result<Release, String> {
 /// the DMG, and the answer is its app, taken out next to it ([`staged`]).
 pub fn download_job(sink: EventSink, d: update::Download, path: std::path::PathBuf) -> Job {
     Box::new(move |client: Result<&Client, &str>| {
-        let r = download(client, &d, &path);
-        #[cfg(target_os = "macos")]
-        let r = r.and_then(|()| stage(&path, &d));
-        #[cfg(windows)]
-        let r = r.map(|()| path);
+        let r = download(client, &d, &path).and_then(|()| stage(&path, &d));
         match &r {
             Ok(_) => crate::pinfo!("updates: {} is ready", d.file_name()),
             Err(e) => crate::pinfo!("updates: couldn't download {} ({e})", d.file_name()),
@@ -110,18 +104,6 @@ fn download(client: Result<&Client, &str>, d: &update::Download, path: &std::pat
     })
 }
 
-/// Run the Setup at `setup` silently, once it still matches `d`. Like any
-/// install it closes this copy (it saves first); it keeps Start with
-/// Windows as it is and opens the new version when done (`/reopen`,
-/// installer/poni.nsi).
-#[cfg(windows)]
-pub fn install(setup: &std::path::Path, d: &update::Download) -> Result<(), String> {
-    if !std::fs::read(setup).is_ok_and(|b| d.matches(&b)) {
-        return Err("the downloaded Setup is gone or changed".into());
-    }
-    std::process::Command::new(setup).args(["/S", "/reopen"]).spawn().map(drop).map_err(|e| e.to_string())
-}
-
 // ---------------------------------------------------------------- a Mac's own install
 //
 // The app in the DMG is opened out of sight (hdiutil), copied out (ditto)
@@ -131,13 +113,11 @@ pub fn install(setup: &std::path::Path, d: &update::Download) -> Result<(), Stri
 // step (renamex_np) and leaves a small shell to open it once this copy has
 // quit. Where any of it fails, this copy stays as it is.
 
-/// The bundle id every copy of the Mac app has (installer/mac/Info.plist).
-#[cfg(target_os = "macos")]
+/// The bundle id every copy of the Mac app has.
 const BUNDLE_ID: &str = "com.oyenza.poni";
 
 /// The app bundle this copy runs from ("/Applications/Oyenza Studio.app"),
 /// if it runs from one.
-#[cfg(target_os = "macos")]
 fn running_bundle() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     // Contents/MacOS/poni
@@ -148,24 +128,17 @@ fn running_bundle() -> Option<PathBuf> {
 /// The bundle Install would replace: this copy's, where this account can
 /// change it (not the DMG itself, not a copy macOS opened from a temporary
 /// place, not another account's).
-#[cfg(target_os = "macos")]
 fn installed_bundle() -> Option<PathBuf> {
     let bundle = running_bundle()?;
     (writable(bundle.parent()?) && writable(&bundle)).then_some(bundle)
 }
 
-/// Can this copy put a new version in its own place? Windows: always (the
-/// Setup does it). A Mac: only from a bundle it can replace; otherwise the
-/// Update sheet offers the DMG to download by hand, as before.
+/// Can this copy put a new version in its own place? Only from a bundle it
+/// can replace; otherwise the Update sheet offers the DMG to download by hand.
 pub fn can_install() -> bool {
-    #[cfg(target_os = "macos")]
-    let can = installed_bundle().is_some();
-    #[cfg(windows)]
-    let can = true;
-    can
+    installed_bundle().is_some()
 }
 
-#[cfg(target_os = "macos")]
 fn writable(path: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     extern "C" {
@@ -178,14 +151,12 @@ fn writable(path: &Path) -> bool {
 
 /// Where the app out of the DMG at `dmg` waits: next to it, as
 /// "Oyenza-Studio-0.2.10-mac.app".
-#[cfg(target_os = "macos")]
 pub fn staged(dmg: &Path) -> PathBuf {
     dmg.with_extension("app")
 }
 
 /// The DMG at `dmg`, checked against `d`, to its app at [`staged`], checked
 /// too. Its answer is that app's path.
-#[cfg(target_os = "macos")]
 pub fn stage(dmg: &Path, d: &update::Download) -> Result<PathBuf, String> {
     let version = d.version().ok_or("the DMG names no version")?;
     let app = staged(dmg);
@@ -219,7 +190,6 @@ pub fn stage(dmg: &Path, d: &update::Download) -> Result<PathBuf, String> {
 /// The app at `app` is this app at `version`: its bundle id and version,
 /// an intact signature, and this copy's developer team if it has one (an
 /// ad-hoc signed copy has none, and its update may be signed with one).
-#[cfg(target_os = "macos")]
 fn check_app(app: &Path, version: &str) -> Result<(), String> {
     let plist = app.join("Contents/Info.plist");
     let key = |k: &str| output(Command::new("/usr/bin/plutil").args(["-extract", k, "raw", "-o", "-"]).arg(&plist));
@@ -240,7 +210,6 @@ fn check_app(app: &Path, version: &str) -> Result<(), String> {
 }
 
 /// The developer team that signed `app`, if it is signed with one.
-#[cfg(target_os = "macos")]
 fn team(app: &Path) -> Option<String> {
     let out = Command::new("/usr/bin/codesign").args(["-dv", "--verbose=2"]).arg(app).output().ok()?;
     // codesign writes what it found to stderr.
@@ -252,7 +221,6 @@ fn team(app: &Path) -> Option<String> {
 /// Install the checked app at `app`, version `version`, in this copy's place
 /// and have it opened once this copy has quit, which the caller does next.
 /// Nothing changes where this fails: this copy stays where it was.
-#[cfg(target_os = "macos")]
 pub fn install(app: &Path, version: &str) -> Result<(), String> {
     let bundle = installed_bundle().ok_or("this copy can't be replaced where it is")?;
     check_app(app, version)?;
@@ -275,7 +243,6 @@ pub fn install(app: &Path, version: &str) -> Result<(), String> {
 
 /// Put the app at `next` where `bundle` is, in one step; the old app ends up
 /// at `next`. Disks that can't swap (not APFS) take two renames.
-#[cfg(target_os = "macos")]
 fn swap(next: &Path, bundle: &Path) -> Result<(), String> {
     use std::os::unix::ffi::OsStrExt;
     extern "C" {
@@ -301,7 +268,6 @@ fn swap(next: &Path, bundle: &Path) -> Result<(), String> {
 
 /// A small shell, out of this app's process group so it outlives it: once
 /// this copy has quit (at most 30 s), it deletes `old` and opens `app`.
-#[cfg(target_os = "macos")]
 fn reopen(app: &Path, old: &Path) {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
@@ -322,13 +288,11 @@ fn reopen(app: &Path, old: &Path) {
 }
 
 /// Run a tool; its first line of complaint if it fails.
-#[cfg(target_os = "macos")]
 fn run(name: &str, cmd: &mut Command) -> Result<(), String> {
     output(cmd).map(drop).map_err(|e| format!("{name}: {e}"))
 }
 
 /// A tool's output, or its first line of complaint.
-#[cfg(target_os = "macos")]
 fn output(cmd: &mut Command) -> Result<String, String> {
     let out = cmd.output().map_err(|e| e.to_string())?;
     if out.status.success() {
@@ -339,37 +303,6 @@ fn output(cmd: &mut Command) -> Result<String, String> {
 }
 
 /// ECDSA P-256 over SHA-256: `signature` is r and s, `key` an uncompressed point.
-#[cfg(windows)]
-fn verify(message: &[u8], signature: &[u8; 64], key: &[u8; 65]) -> bool {
-    use windows::Win32::Security::Cryptography::{
-        BCryptCloseAlgorithmProvider, BCryptDestroyKey, BCryptImportKeyPair, BCryptOpenAlgorithmProvider, BCryptVerifySignature, BCRYPT_ALG_HANDLE,
-        BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALGORITHM, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE,
-        BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS,
-    };
-    // BCRYPT_ECCKEY_BLOB: magic, key length, then X and Y.
-    let mut blob = Vec::with_capacity(72);
-    blob.extend_from_slice(&BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes());
-    blob.extend_from_slice(&32u32.to_le_bytes());
-    blob.extend_from_slice(&key[1..]);
-    let hash = poni_core::sha256::sha256(message);
-    unsafe {
-        let mut alg = BCRYPT_ALG_HANDLE::default();
-        if BCryptOpenAlgorithmProvider(&mut alg, BCRYPT_ECDSA_P256_ALGORITHM, None, BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS(0)).is_err() {
-            return false;
-        }
-        let mut handle = BCRYPT_KEY_HANDLE::default();
-        let ok = BCryptImportKeyPair(alg, BCRYPT_KEY_HANDLE::default(), BCRYPT_ECCPUBLIC_BLOB, &mut handle, &blob, 0).is_ok()
-            && BCryptVerifySignature(handle, None, &hash, signature, BCRYPT_FLAGS(0)).is_ok();
-        if !handle.is_invalid() {
-            let _ = BCryptDestroyKey(handle);
-        }
-        let _ = BCryptCloseAlgorithmProvider(alg, 0);
-        ok
-    }
-}
-
-/// ECDSA P-256 over SHA-256: `signature` is r and s, `key` an uncompressed point.
-#[cfg(target_os = "macos")]
 fn verify(message: &[u8], signature: &[u8; 64], key: &[u8; 65]) -> bool {
     use p256::ecdsa::signature::Verifier;
     use p256::ecdsa::{Signature, VerifyingKey};

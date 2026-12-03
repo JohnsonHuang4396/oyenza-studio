@@ -46,10 +46,8 @@ const ROW_H: f32 = 30.0;
 const ACCENT: Color = oyen::ORANGE;
 const REC: Color = palette::RED;
 const DISCLAIMER: &str = "IELTS\u{ae} is a trademark of the IELTS partners. Not official IELTS material, not endorsed by them.";
-/// Where the microphone switch is: Windows Settings › Privacy & security ›
-/// Microphone, or System Settings › Privacy & Security › Microphone.
-const MIC_SETTINGS: &str =
-    if cfg!(target_os = "macos") { "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" } else { "ms-settings:privacy-microphone" };
+/// Where the microphone switch is: System Settings › Privacy & Security › Microphone.
+const MIC_SETTINGS: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
 const SIGN_IN_TITLE: &str = "Latihan IELTS Speaking bareng Oyen";
 const SIGN_IN_BODY: &str = "Oyen jadi examiner IELTS kamu: nanya Part 1 sampai 3, dengerin jawabanmu, kasih band score, terus nge-roast. Masuk ke Oyenza dulu buat mulai.";
 
@@ -495,7 +493,7 @@ fn draw_stuck(ui: &mut Ui, st: &mut AppState, left: Rect, right: Rect) {
 fn problem_text(ui: &mut Ui, r: Rect, p: Problem) -> f32 {
     let title = TextStyle::headline().wrap().top();
     let body = TextStyle::footnote().color(palette::TEXT_DIM).wrap().top();
-    let line = p.line(cfg!(target_os = "macos"));
+    let line = p.line(true);
     let (_, th) = ui.c.measure(p.title(), &title, r.w);
     let (_, bh) = ui.c.measure(&line, &body, r.w);
     ui.c.text(p.title(), Rect::new(r.x, r.y, r.w, th + 1.0), &title);

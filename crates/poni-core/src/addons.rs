@@ -256,44 +256,11 @@ pub const SCREEN_RECORDER: Addon = Addon {
 /// does. Part of Studio Pro: its tools download, and it downloads, only for
 /// an account the server says has Pro. Each app has its own tools: this
 /// one, or [`DOWNLOADER_MAC`] on a Mac.
-pub const DOWNLOADER: Addon = if cfg!(target_os = "macos") { DOWNLOADER_MAC } else { DOWNLOADER_WINDOWS };
-
-/// The Downloader on Windows: yt-dlp.exe and QuickJS-ng's Windows build from
-/// their own releases, and our ffmpeg.exe.
-pub const DOWNLOADER_WINDOWS: Addon = Addon {
+pub const DOWNLOADER: Addon = Addon {
     id: "downloader",
     title: "Downloader",
     blurb: "Save the video or sound of a link you paste, with yt-dlp.",
     mac_blurb: None,
-    tag: "addon-downloader-1",
-    files: &[
-        AddonFile {
-            name: "yt-dlp.exe",
-            size: 23_575_744,
-            sha256: "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d",
-            url: Some("https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp.exe"),
-        },
-        AddonFile {
-            name: "qjs.exe",
-            size: 2_151_363,
-            sha256: "2aeabf0092c3262d6b2609824418f7dd7ed1f1df939f73b2b15645230cac0d77",
-            url: Some("https://github.com/quickjs-ng/quickjs/releases/download/v0.17.0/qjs-windows-x86_64.exe"),
-        },
-        // tools/build-ffmpeg-min.sh's build (FFmpeg 9.0.2, the same bytes every time).
-        AddonFile { name: "ffmpeg.exe", size: 2_298_880, sha256: "8a42638bc2c9bed20670a3e89ccb7117345a941e245d8151aa60066cac0b3993", url: None },
-        AddonFile { name: "NOTICE.txt", size: 32_624, sha256: "01fb0f44904d1f4789a5bc048fc1b2c29d1a36c25d91469632af03d2402331a0", url: None },
-    ],
-    pro: true,
-};
-
-/// The Downloader on a Mac: yt-dlp's own Mac build (one file for Apple
-/// silicon and Intel) from its release, unchanged, the same version as
-/// Windows'. QuickJS-ng's own Mac builds are one per chip and need macOS 26,
-/// so QuickJS-ng (the same version) and FFmpeg (the same build as Windows')
-/// are ours, one file each for both chips and macOS 14 and later, from
-/// mac.yml's downloader-tools job, on the add-on's own pre-release
-/// (`addons/downloader-mac/`).
-pub const DOWNLOADER_MAC: Addon = Addon {
     tag: "addon-downloader-mac-1",
     files: &[
         AddonFile {
@@ -307,13 +274,13 @@ pub const DOWNLOADER_MAC: Addon = Addon {
         AddonFile { name: "ffmpeg", size: 4_307_968, sha256: "fb47d9aa82cf1e61aa49b54d1989fffef98571d1cec3d0f9a5133e0b63468724", url: None },
         AddonFile { name: "NOTICE.txt", size: 33_065, sha256: "aac524dad1d9ce62dbf07b9e8a5bd597461d21443e75feca087fb207fe231704", url: None },
     ],
-    ..DOWNLOADER_WINDOWS
+    pro: true,
 };
 
 /// The Downloader's tools, as this app saves them in the add-on's folder.
-pub const YTDLP_EXE: &str = if cfg!(target_os = "macos") { "yt-dlp" } else { "yt-dlp.exe" };
-pub const QJS_EXE: &str = if cfg!(target_os = "macos") { "qjs" } else { "qjs.exe" };
-pub const FFMPEG_EXE: &str = if cfg!(target_os = "macos") { "ffmpeg" } else { "ffmpeg.exe" };
+pub const YTDLP_EXE: &str = "yt-dlp";
+pub const QJS_EXE: &str = "qjs";
+pub const FFMPEG_EXE: &str = "ffmpeg";
 
 /// Whether `name` is one of the Downloader's programs, which a Mac only runs
 /// with its execute bit set (`services::addons`).
@@ -624,39 +591,17 @@ mod tests {
 
     #[test]
     fn the_downloader_takes_its_tools_from_their_own_releases() {
-        // Each app has its own tools, under the names it runs them by.
         assert_eq!(Addon::find("downloader"), Some(&DOWNLOADER));
         let names = |d: &Addon| d.files.iter().map(|f| f.name).collect::<Vec<_>>();
         assert_eq!(names(&DOWNLOADER), [YTDLP_EXE, QJS_EXE, FFMPEG_EXE, "NOTICE.txt"]);
-        assert_eq!(names(&DOWNLOADER_WINDOWS), ["yt-dlp.exe", "qjs.exe", "ffmpeg.exe", "NOTICE.txt"]);
-        assert_eq!(names(&DOWNLOADER_MAC), ["yt-dlp", "qjs", "ffmpeg", "NOTICE.txt"]);
+        assert_eq!(names(&DOWNLOADER), ["yt-dlp", "qjs", "ffmpeg", "NOTICE.txt"]);
         assert!(names(&DOWNLOADER)[..3].iter().all(|n| is_downloader_tool(n)) && !is_downloader_tool("NOTICE.txt"));
-        // One add-on in both apps (its switch, its row), each with its own
-        // pre-release, so each keeps its own folder.
-        assert_eq!(DOWNLOADER_MAC, Addon { tag: DOWNLOADER_MAC.tag, files: DOWNLOADER_MAC.files, ..DOWNLOADER_WINDOWS });
-        assert_ne!(DOWNLOADER_MAC.tag, DOWNLOADER_WINDOWS.tag);
-        // yt-dlp, and QuickJS on Windows: their projects' own releases,
-        // unchanged, each from a fixed tag (a `latest` link would change
-        // under the pin); yt-dlp the same version on both.
-        let w = &DOWNLOADER_WINDOWS;
-        let m = &DOWNLOADER_MAC;
-        let mut ytdlp_tags = Vec::new();
-        for (d, f, project, asset) in
-            [(w, &w.files[0], "yt-dlp/yt-dlp", "yt-dlp.exe"), (w, &w.files[1], "quickjs-ng/quickjs", "qjs-windows-x86_64.exe"), (m, &m.files[0], "yt-dlp/yt-dlp", "yt-dlp_macos")]
-        {
-            let url = d.url(f);
-            let tag = url.strip_prefix(&format!("https://github.com/{project}/releases/download/")).and_then(|rest| rest.strip_suffix(&format!("/{asset}")));
-            assert!(tag.is_some_and(|t| !t.is_empty() && !t.contains('/')), "{url}");
-            assert!(f.pinned(), "{}: a tool from elsewhere is always pinned", f.name);
-            if project == "yt-dlp/yt-dlp" {
-                ytdlp_tags.extend(tag.map(str::to_string));
-            }
-        }
-        assert_eq!(ytdlp_tags[0], ytdlp_tags[1], "yt-dlp: the same version on Windows and the Mac");
-        // Our own builds and the notices: each add-on's own pre-release.
+        let m = &DOWNLOADER;
+        let url = m.url(&m.files[0]);
+        let tag = url.strip_prefix("https://github.com/yt-dlp/yt-dlp/releases/download/").and_then(|rest| rest.strip_suffix("/yt-dlp_macos"));
+        assert!(tag.is_some_and(|t| !t.is_empty() && !t.contains('/')), "{url}");
+        assert!(m.files[0].pinned(), "{}: a tool from elsewhere is always pinned", m.files[0].name);
         let ours = "https://github.com/lucacadalora/oyenza-studio/releases/download";
-        assert_eq!(w.url(&w.files[2]), format!("{ours}/addon-downloader-1/ffmpeg.exe"));
-        assert_eq!(w.url(&w.files[3]), format!("{ours}/addon-downloader-1/NOTICE.txt"));
         for (f, name) in m.files[1..].iter().zip(["qjs", "ffmpeg", "NOTICE.txt"]) {
             assert_eq!(m.url(f), format!("{ours}/addon-downloader-mac-1/{name}"));
         }
@@ -687,9 +632,8 @@ mod tests {
         ] {
             assert!(!f.pinned(), "{f:?}");
         }
-        // Everything in the app has its files pinned (built-ins have none to
-        // pin), in both apps.
-        for a in ALL.iter().copied().chain([&DOWNLOADER_WINDOWS, &DOWNLOADER_MAC]) {
+        // Everything in the app has its files pinned (built-ins have none to pin).
+        for a in ALL.iter().copied() {
             assert!(a.pinned(), "{} ({})", a.id, a.tag);
         }
         // The switch stays off and the line says why; nothing comes in.
@@ -702,13 +646,10 @@ mod tests {
 
     #[test]
     fn the_downloaders_notices_are_the_ones_in_the_repo() {
-        let windows: &[u8] = include_bytes!("../../../addons/downloader/NOTICE.txt");
         let mac: &[u8] = include_bytes!("../../../addons/downloader-mac/NOTICE.txt");
-        for (d, bytes) in [(DOWNLOADER_WINDOWS, windows), (DOWNLOADER_MAC, mac)] {
-            let notice = d.files.iter().find(|f| f.name == "NOTICE.txt").unwrap();
-            assert!(notice.matches(bytes), "{}: size {} sha256 {}", d.tag, bytes.len(), sha256::hex(&sha256::sha256(bytes)));
-            assert_eq!(d.url(notice), format!("https://github.com/lucacadalora/oyenza-studio/releases/download/{}/NOTICE.txt", d.tag));
-        }
+        let notice = DOWNLOADER.files.iter().find(|f| f.name == "NOTICE.txt").unwrap();
+        assert!(notice.matches(mac), "{}: size {} sha256 {}", DOWNLOADER.tag, mac.len(), sha256::hex(&sha256::sha256(mac)));
+        assert_eq!(DOWNLOADER.url(notice), format!("https://github.com/lucacadalora/oyenza-studio/releases/download/{}/NOTICE.txt", DOWNLOADER.tag));
     }
 
     #[test]

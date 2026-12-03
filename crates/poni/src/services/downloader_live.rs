@@ -220,9 +220,6 @@ fn the_pinned_tools_download_a_real_link_through_the_runner() {
     fs::create_dir_all(&folder).expect("a downloads folder");
     let (tx, rx) = mpsc::channel();
     // No window to wake: the events are read here.
-    #[cfg(windows)]
-    let sink = EventSink::new(tx, crate::events::SendHwnd(0));
-    #[cfg(target_os = "macos")]
     let sink = EventSink::new(tx);
     let runner = super::downloader::DownloaderService::start(sink).expect("the runner starts");
     let request = |id| Request { id, url: LINK.to_string(), mode: Mode::Video, max_height: Some(480), folder: folder.to_str().expect("a Unicode temp folder").to_string() };

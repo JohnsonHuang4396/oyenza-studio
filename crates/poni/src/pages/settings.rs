@@ -222,8 +222,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
             let row = Rect::new(cols[c], area.y + SWITCHES_Y + r as f32 * ROW_H, col_w, ROW_H);
             match kind {
                 Row::Switch(sw, label) => {
-                    // A Mac starts apps at login, as its menu bar says.
-                    let label = if cfg!(target_os = "macos") && sw == Switch::Autostart { "Start at login" } else { label };
+                    let label = if sw == Switch::Autostart { "Start at login" } else { label };
                     let on = switch_on(st, sw);
                     let id = wid_n("settings.switch", (c * ROWS + r) as u64);
                     if switch_row_on(ui, id, row, label, on, accent, card) {
@@ -457,7 +456,7 @@ fn draw_sheet(ui: &mut Ui, st: &mut AppState, area: Rect, rel: &Release) {
     let ready = st.update.ready;
     let title = if ready { "Update ready to install" } else { "Update available" };
     text_with_dim(ui, title, &rel.version, Rect::new(x, cy - 19.0, w, 20.0), TextStyle::headline());
-    let size = rel.download(cfg!(target_os = "macos")).map(|d| fmt_bytes(d.size)).unwrap_or_default();
+    let size = rel.download(true).map(|d| fmt_bytes(d.size)).unwrap_or_default();
     let line = if ready {
         "A new version of Oyenza Studio is ready to be installed.".to_string()
     } else {
@@ -471,8 +470,6 @@ fn draw_sheet(ui: &mut Ui, st: &mut AppState, area: Rect, rel: &Release) {
     ui.c.text("WHAT'S NEW", Rect::new(area.x, area.y + SHEET_CAPTION_Y, area.w, 14.0), &label_st);
     ui.c.text(&rel.headline, Rect::new(area.x, area.y + SHEET_HEADLINE_Y, area.w, 20.0), &TextStyle::body());
 
-    // Windows with the Setup in: now or next start. Otherwise the DMG on a
-    // Mac, and the release page on Windows (the Setup couldn't download).
     let cards: Vec<(Get, Icon, String, &str)> = if ready {
         let next = if st.update.next_start {
             (Get::NextStart, Icon::Check, "Installs on next start".to_string(), "Set: before it next opens")
@@ -480,10 +477,8 @@ fn draw_sheet(ui: &mut Ui, st: &mut AppState, area: Rect, rel: &Release) {
             (Get::NextStart, Icon::Reset, "Install on next start".to_string(), "Before it next opens")
         };
         vec![(Get::InstallNow, Icon::Download, "Install now".to_string(), "Closes, updates and opens again"), next]
-    } else if cfg!(target_os = "macos") {
-        vec![(Get::Download, Icon::Download, format!("Download {}", rel.version), "Downloads the DMG: open it and drag Oyenza Studio to Applications.")]
     } else {
-        vec![(Get::Download, Icon::Download, format!("Download {}", rel.version), "Opens its release page: run the Setup there, your settings stay.")]
+        vec![(Get::Download, Icon::Download, format!("Download {}", rel.version), "Downloads the DMG: open it and drag Oyenza Studio to Applications.")]
     };
     let n = cards.len() as f32;
     let card_w = ((area.w - (n - 1.0) * CARD_GAP) / n).max(0.0);

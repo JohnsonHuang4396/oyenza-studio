@@ -77,7 +77,6 @@ const MSG_HTTP: &str = "LRCLIB error";
 /// didn't answer in time, couldn't be reached or had a server error. The
 /// service asks again later on its own; nothing was wrong with the song or
 /// with this copy.
-#[cfg_attr(windows, allow(dead_code))] // only the Mac's smoke run asks (it looks a real song up)
 pub fn lrclib_trouble(msg: &str) -> bool {
     [MSG_BUSY, MSG_TIMEOUT, MSG_UNREACHABLE].contains(&msg) || msg.strip_prefix(MSG_HTTP).and_then(|s| s.trim().parse::<u16>().ok()).is_some_and(|s| s >= 500)
 }

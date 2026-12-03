@@ -28,8 +28,6 @@ strip = true
 opt-level = "s"
 [profile.release.package.str0m-proto]
 opt-level = "s"
-[profile.release.package.str0m-wincrypto]
-opt-level = "s"
 [profile.release.package.dimpl]
 opt-level = "s"
 [profile.release.package.sctp-proto]

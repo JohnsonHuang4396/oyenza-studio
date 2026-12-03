@@ -360,7 +360,6 @@ pub struct PageUiState {
     pub notes: crate::oyen::Notes,
     /// The Eyes look on a MacBook's notch: the pointer the eyes follow and
     /// the side of the camera they peek out from (`mac/notch.rs`).
-    #[cfg(target_os = "macos")]
     pub peek: poni_core::peek::Peek,
     /// The Stocks page: its scroll, search, edit mode and chart animation.
     pub stocks: crate::pages::stocks::StocksUi,
