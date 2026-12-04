@@ -41,9 +41,6 @@ pub struct Store {
     /// Day key → completed focus sessions.
     pub focus_sessions: BTreeMap<String, u32>,
     pub last_page: String,
-    /// Oyenza bill reminders already shown (`oyenza::notice_key`), so a bill
-    /// is reminded of once even across restarts.
-    pub oyenza_noticed: Vec<String>,
     /// The Script page's script and its pace.
     pub script: crate::script::Script,
     /// The Stocks add-on's list: the stocks after the IHSG, the one shown,
@@ -66,7 +63,6 @@ impl Default for Store {
             shelf: Shelf::default(),
             focus_sessions: BTreeMap::new(),
             last_page: String::new(),
-            oyenza_noticed: Vec::new(),
             script: crate::script::Script::default(),
             stocks: crate::stocks::Watchlist::default(),
             caffeine: crate::caffeine::Log::default(),
@@ -595,5 +591,20 @@ mod tests {
         s.recorder_island = true;
         let back: Store = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert!(back.recorder_island);
+    }
+
+    #[test]
+    fn legacy_oyenza_noticed_field_is_ignored_without_resetting_store() {
+        let raw = r#"{
+            "version": 1,
+            "last_page": "today",
+            "oyenza_noticed": ["bill-1", "bill-2"],
+            "focus_sessions": {"2026-10-24": 3}
+        }"#;
+        let s: Store = parse_json(raw).unwrap();
+        assert_eq!(s.last_page, "today");
+        assert_eq!(s.focus_sessions.get("2026-10-24"), Some(&3));
+        let saved = serde_json::to_string(&s).unwrap();
+        assert!(!saved.contains("\"oyenza_noticed\""), "removed oyenza_noticed must not be serialized: {saved}");
     }
 }

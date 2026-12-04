@@ -49,6 +49,185 @@ pub enum KeyInput {
     SelectAll,
 }
 
+/// Uncommitted IME composition text (**Preedit**) rendered inline with an underline.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PreeditState {
+    pub text: String,
+    /// Selected range inside `text` in Unicode `char` indices `(start, len)`.
+    /// When `None`, the caret sits at the end of `text`.
+    pub selected_range: Option<(usize, usize)>,
+}
+
+impl PreeditState {
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.text.clear();
+        self.selected_range = None;
+    }
+
+    /// Caret offset in Unicode `char`s within `self.text`.
+    pub fn caret_offset(&self) -> usize {
+        let len = self.text.chars().count();
+        match self.selected_range {
+            Some((start, sel_len)) => start.saturating_add(sel_len).min(len),
+            None => len,
+        }
+    }
+}
+
+/// Pure-Rust IME event stream delivered from macOS `NSTextInputClient` (or tests).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImeEvent {
+    /// Update inline Preedit composition text without committing to the buffer.
+    SetPreedit { text: String, selected_range: Option<(usize, usize)> },
+    /// Commit finalized text at the current caret and clear any active Preedit.
+    Commit(String),
+    /// Cancel active Preedit without modifying committed text or blurring the field.
+    ClearPreedit,
+}
+
+/// Display pieces for a single-line text field with optional inline Preedit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComposedText {
+    /// Full rendered text: `before + preedit + after`.
+    pub full: String,
+    /// Committed text before the caret (for measuring Preedit underline start).
+    pub before: String,
+    /// `before + preedit` (for measuring Preedit underline end).
+    pub before_and_preedit: String,
+    /// `before + preedit[..caret_offset]` (for measuring caret x position).
+    pub caret_prefix: String,
+    /// Whether an active inline Preedit segment needs an underline.
+    pub has_preedit: bool,
+}
+
+/// Splice active inline Preedit into `buf` at `caret` (in Unicode `char`s).
+pub fn compose_display_text(buf: &str, caret: usize, preedit: &PreeditState) -> ComposedText {
+    let chars: Vec<char> = buf.chars().collect();
+    let caret = caret.min(chars.len());
+    let before: String = chars[..caret].iter().collect();
+    let after: String = chars[caret..].iter().collect();
+    if preedit.is_empty() {
+        ComposedText {
+            full: buf.to_string(),
+            caret_prefix: before.clone(),
+            before_and_preedit: before.clone(),
+            before,
+            has_preedit: false,
+        }
+    } else {
+        let mut before_and_preedit = String::with_capacity(before.len() + preedit.text.len());
+        before_and_preedit.push_str(&before);
+        before_and_preedit.push_str(&preedit.text);
+
+        let mut full = String::with_capacity(before_and_preedit.len() + after.len());
+        full.push_str(&before_and_preedit);
+        full.push_str(&after);
+
+        let caret_off = preedit.caret_offset();
+        let preedit_prefix: String = preedit.text.chars().take(caret_off).collect();
+        let mut caret_prefix = String::with_capacity(before.len() + preedit_prefix.len());
+        caret_prefix.push_str(&before);
+        caret_prefix.push_str(&preedit_prefix);
+
+        ComposedText { full, before, before_and_preedit, caret_prefix, has_preedit: true }
+    }
+}
+
+/// Apply queued IME and keyboard events to `buf`, updating `input.caret` and `input.preedit`.
+pub fn apply_text_input(input: &mut Input, buf: &mut String, max_chars: usize) -> TextInputResp {
+    let mut out = TextInputResp { focused: true, ..Default::default() };
+    let ime_events = std::mem::take(&mut input.ime);
+    let keys = std::mem::take(&mut input.keys);
+    let mut chars: Vec<char> = buf.chars().collect();
+    let mut caret = input.caret.min(chars.len());
+    let mut cleared_preedit_this_frame = false;
+
+    for ev in ime_events {
+        match ev {
+            ImeEvent::SetPreedit { text, selected_range } => {
+                if text.is_empty() {
+                    if !input.preedit.is_empty() {
+                        input.preedit.clear();
+                        cleared_preedit_this_frame = true;
+                    }
+                } else {
+                    input.preedit.text = text;
+                    input.preedit.selected_range = selected_range;
+                }
+            }
+            ImeEvent::Commit(text) => {
+                input.preedit.clear();
+                for c in text.chars().filter(|c| !c.is_control()) {
+                    if chars.len() < max_chars {
+                        chars.insert(caret, c);
+                        caret += 1;
+                        out.changed = true;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            ImeEvent::ClearPreedit => {
+                if !input.preedit.is_empty() {
+                    input.preedit.clear();
+                    cleared_preedit_this_frame = true;
+                }
+            }
+        }
+    }
+
+    for k in keys {
+        if !input.preedit.is_empty() {
+            // While IME Preedit is active, editing/navigation/Enter keys are
+            // consumed by composition and must not submit or mutate committed text.
+            if k == KeyInput::Escape {
+                input.preedit.clear();
+                cleared_preedit_this_frame = true;
+            }
+            continue;
+        }
+        match k {
+            KeyInput::Char(c) if !c.is_control() => {
+                if chars.len() < max_chars {
+                    chars.insert(caret, c);
+                    caret += 1;
+                    out.changed = true;
+                }
+            }
+            KeyInput::Backspace if caret > 0 => {
+                caret -= 1;
+                chars.remove(caret);
+                out.changed = true;
+            }
+            KeyInput::Delete if caret < chars.len() => {
+                chars.remove(caret);
+                out.changed = true;
+            }
+            KeyInput::Left => caret = caret.saturating_sub(1),
+            KeyInput::Right => caret = (caret + 1).min(chars.len()),
+            KeyInput::Home => caret = 0,
+            KeyInput::End | KeyInput::SelectAll => caret = chars.len(),
+            KeyInput::Enter => out.submitted = true,
+            KeyInput::Escape if !cleared_preedit_this_frame => {
+                out.cancelled = true;
+            }
+            _ => {}
+        }
+    }
+
+    *buf = chars.into_iter().collect();
+    input.caret = caret;
+    if out.cancelled {
+        input.clear_focus();
+        out.focused = false;
+    }
+    out
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorKind {
     Arrow,
@@ -84,10 +263,19 @@ pub struct Input {
     pub wheel: f32,
     /// Keys typed while a text field has focus.
     pub keys: Vec<KeyInput>,
+    /// IME events delivered while a text field has focus.
+    pub ime: Vec<ImeEvent>,
+    /// Active uncommitted IME Preedit for the focused text field.
+    pub preedit: PreeditState,
     /// Widget that owns keyboard focus.
     pub focused: Option<WidgetId>,
+    /// Whether the focused widget is a text input (enables macOS IME composition).
+    pub ime_enabled: bool,
     /// Caret position (chars) inside the focused field.
     pub caret: usize,
+    /// Focused text field's caret rectangle in view DIPs (y down), used by
+    /// macOS `firstRectForCharacterRange:` to anchor the IME candidate window.
+    pub caret_rect: Option<Rect>,
 }
 
 impl Input {
@@ -98,6 +286,16 @@ impl Input {
         self.just_pressed = false;
         self.wheel = 0.0;
         self.keys.clear();
+        self.ime.clear();
+    }
+
+    /// Clear keyboard focus and any residual IME Preedit state.
+    pub fn clear_focus(&mut self) {
+        self.focused = None;
+        self.ime_enabled = false;
+        self.preedit.clear();
+        self.ime.clear();
+        self.caret_rect = None;
     }
 }
 
@@ -332,7 +530,9 @@ impl<'a, 'g> Ui<'a, 'g> {
     /// Returns the keys pressed while it has focus.
     pub fn key_focus(&mut self, id: WidgetId, clicked: bool) -> Vec<KeyInput> {
         if clicked && self.input.focused != Some(id) {
+            self.input.clear_focus();
             self.input.focused = Some(id);
+            self.input.ime_enabled = false;
             self.wants_focus = Some(true);
         }
         if self.input.focused != Some(id) {
@@ -340,7 +540,7 @@ impl<'a, 'g> Ui<'a, 'g> {
         }
         let keys = std::mem::take(&mut self.input.keys);
         if keys.contains(&KeyInput::Escape) {
-            self.input.focused = None;
+            self.input.clear_focus();
             self.wants_focus = Some(false);
         }
         if !keys.is_empty() {
@@ -376,55 +576,29 @@ impl<'a, 'g> Ui<'a, 'g> {
         let resp = self.interact(id, r, CursorKind::Text);
         let mut out = TextInputResp::default();
         if resp.clicked && self.input.focused != Some(id) {
+            self.input.clear_focus();
             self.input.focused = Some(id);
+            self.input.ime_enabled = true;
             self.input.caret = buf.chars().count();
             self.wants_focus = Some(true);
         }
-        let focused = self.input.focused == Some(id);
+        let mut focused = self.input.focused == Some(id);
         out.focused = focused;
         if focused {
-            let keys = std::mem::take(&mut self.input.keys);
-            let mut chars: Vec<char> = buf.chars().collect();
-            let mut caret = self.input.caret.min(chars.len());
-            for k in keys {
-                match k {
-                    KeyInput::Char(c) if !c.is_control() => {
-                        if chars.len() < max_chars {
-                            chars.insert(caret, c);
-                            caret += 1;
-                            out.changed = true;
-                        }
-                    }
-                    KeyInput::Backspace if caret > 0 => {
-                        caret -= 1;
-                        chars.remove(caret);
-                        out.changed = true;
-                    }
-                    KeyInput::Delete if caret < chars.len() => {
-                        chars.remove(caret);
-                        out.changed = true;
-                    }
-                    KeyInput::Left => caret = caret.saturating_sub(1),
-                    KeyInput::Right => caret = (caret + 1).min(chars.len()),
-                    KeyInput::Home => caret = 0,
-                    KeyInput::End | KeyInput::SelectAll => caret = chars.len(),
-                    KeyInput::Enter => out.submitted = true,
-                    KeyInput::Escape => {
-                        out.cancelled = true;
-                    }
-                    _ => {}
-                }
-            }
-            *buf = chars.into_iter().collect();
-            self.input.caret = caret;
+            self.input.ime_enabled = true;
+            let had_ime = !self.input.ime.is_empty();
+            out = apply_text_input(self.input, buf, max_chars);
+            focused = out.focused;
             if out.cancelled {
-                self.input.focused = None;
                 self.wants_focus = Some(false);
             }
-            if out.changed || out.submitted || out.cancelled {
+            if had_ime || out.changed || out.submitted || out.cancelled {
                 self.repaint = true;
             }
         }
+        let empty_preedit = PreeditState::default();
+        let preedit = if focused { &self.input.preedit } else { &empty_preedit };
+        let composed = compose_display_text(buf, self.input.caret, preedit);
         // Draw.
         let inner = match look {
             InputLook::Box => {
@@ -443,24 +617,34 @@ impl<'a, 'g> Ui<'a, 'g> {
                     self.c.stroke_rrect(r, 9.0, accent, 1.5);
                 }
                 if let Some(i) = icon {
-                    let col = if buf.is_empty() { palette::TEXT_FAINT } else { accent };
+                    let col = if composed.full.is_empty() { palette::TEXT_FAINT } else { accent };
                     self.c.icon(i, Rect::from_center(Point::new(r.x + 18.0, r.center().y), 16.0, 16.0), col);
                 }
                 Rect::new(r.x + 36.0, r.y, (r.w - 46.0).max(0.0), r.h)
             }
         };
         let st = TextStyle::new(crate::gfx::ts::BODY);
-        if buf.is_empty() {
+        if composed.full.is_empty() {
             self.c.text(placeholder, inner, &st.color(palette::TEXT_FAINT));
         } else {
-            self.c.text(buf, inner, &st);
+            self.c.text(&composed.full, inner, &st);
         }
         if focused {
-            let before: String = buf.chars().take(self.input.caret).collect();
-            let (w, _) = if before.is_empty() { (0.0, 0.0) } else { self.c.measure(&before, &st, 10_000.0) };
-            let x = (inner.x + w + 0.5).min(inner.right());
             let cy = r.center().y;
+            if composed.has_preedit {
+                let w_start = if composed.before.is_empty() { 0.0 } else { self.c.measure(&composed.before, &st, 10_000.0).0 };
+                let w_end = self.c.measure(&composed.before_and_preedit, &st, 10_000.0).0;
+                let x0 = (inner.x + w_start).min(inner.right());
+                let x1 = (inner.x + w_end).min(inner.right());
+                if x1 > x0 {
+                    let uy = cy + 8.0;
+                    self.c.line(Point::new(x0, uy), Point::new(x1, uy), Color::white(0.75), 1.25);
+                }
+            }
+            let (w, _) = if composed.caret_prefix.is_empty() { (0.0, 0.0) } else { self.c.measure(&composed.caret_prefix, &st, 10_000.0) };
+            let x = (inner.x + w + 0.5).min(inner.right());
             self.c.line(Point::new(x, cy - 8.0), Point::new(x, cy + 8.0), Color::white(0.9), 1.5);
+            self.input.caret_rect = Some(Rect::new(x, cy - 8.0, 1.0, 16.0));
         }
         out
     }
@@ -494,7 +678,9 @@ impl<'a, 'g> Ui<'a, 'g> {
     /// page's search) is ready to type in.
     pub fn focus_text(&mut self, id: WidgetId, len: usize) {
         if self.input.focused != Some(id) {
+            self.input.clear_focus();
             self.input.focused = Some(id);
+            self.input.ime_enabled = true;
             self.input.caret = len;
             self.wants_focus = Some(true);
         }
@@ -502,8 +688,169 @@ impl<'a, 'g> Ui<'a, 'g> {
 
     pub fn blur(&mut self) {
         if self.input.focused.is_some() {
-            self.input.focused = None;
+            self.input.clear_focus();
             self.wants_focus = Some(false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn focused_input(id: &str) -> Input {
+        let mut input = Input::default();
+        input.focused = Some(wid(id));
+        input.ime_enabled = true;
+        input
+    }
+
+    #[test]
+    fn ime_pinyin_composition_and_commit_inserts_chinese_text() {
+        let mut input = focused_input("tasks.input");
+        let mut buf = String::new();
+
+        input.ime.push(ImeEvent::SetPreedit { text: "ni".into(), selected_range: None });
+        let r1 = apply_text_input(&mut input, &mut buf, 120);
+        assert!(buf.is_empty(), "preedit must not mutate committed buffer");
+        assert!(!r1.changed);
+        assert_eq!(input.preedit.text, "ni");
+        let disp1 = compose_display_text(&buf, input.caret, &input.preedit);
+        assert_eq!(disp1.full, "ni");
+        assert!(disp1.has_preedit);
+
+        input.ime.push(ImeEvent::SetPreedit { text: "nihao".into(), selected_range: Some((0, 5)) });
+        let _ = apply_text_input(&mut input, &mut buf, 120);
+        assert!(buf.is_empty());
+        assert_eq!(input.preedit.text, "nihao");
+        let disp2 = compose_display_text(&buf, input.caret, &input.preedit);
+        assert_eq!(disp2.full, "nihao");
+        assert_eq!(disp2.caret_prefix, "nihao");
+
+        input.ime.push(ImeEvent::Commit("你好".into()));
+        let r3 = apply_text_input(&mut input, &mut buf, 120);
+        assert!(r3.changed);
+        assert_eq!(buf, "你好");
+        assert_eq!(input.caret, 2);
+        assert!(input.preedit.is_empty());
+    }
+
+    #[test]
+    fn ime_clear_preedit_preserves_committed_text_and_focus() {
+        let mut input = focused_input("tasks.input");
+        let mut buf = "买菜".to_string();
+        input.caret = 2;
+
+        input.ime.push(ImeEvent::SetPreedit { text: "zhong".into(), selected_range: None });
+        let _ = apply_text_input(&mut input, &mut buf, 120);
+        assert_eq!(input.preedit.text, "zhong");
+        assert_eq!(compose_display_text(&buf, input.caret, &input.preedit).full, "买菜zhong");
+
+        input.ime.push(ImeEvent::ClearPreedit);
+        let resp = apply_text_input(&mut input, &mut buf, 120);
+        assert!(input.preedit.is_empty());
+        assert_eq!(buf, "买菜");
+        assert_eq!(input.caret, 2);
+        assert!(resp.focused);
+        assert!(!resp.cancelled);
+        assert!(!resp.changed);
+    }
+
+    #[test]
+    fn enter_and_backspace_during_preedit_do_not_submit_or_mutate_buffer() {
+        let mut input = focused_input("tasks.input");
+        let mut buf = "任务".to_string();
+        input.caret = 2;
+
+        input.ime.push(ImeEvent::SetPreedit { text: "yi".into(), selected_range: None });
+        input.keys.push(KeyInput::Enter);
+        input.keys.push(KeyInput::Backspace);
+        input.keys.push(KeyInput::Left);
+        let resp = apply_text_input(&mut input, &mut buf, 120);
+
+        assert!(!resp.submitted, "Enter during preedit must not submit");
+        assert!(!resp.changed, "Backspace during preedit must not delete committed chars");
+        assert_eq!(buf, "任务");
+        assert_eq!(input.caret, 2);
+        assert_eq!(input.preedit.text, "yi");
+
+        // Pressing Escape during preedit clears preedit without cancelling the field.
+        input.keys.push(KeyInput::Escape);
+        let esc_resp = apply_text_input(&mut input, &mut buf, 120);
+        assert!(input.preedit.is_empty());
+        assert!(esc_resp.focused);
+        assert!(!esc_resp.cancelled);
+        assert_eq!(buf, "任务");
+    }
+
+    #[test]
+    fn mixed_cjk_english_editing_caret_deletion_truncation_and_submit() {
+        let mut input = focused_input("tasks.input");
+        let mut buf = String::new();
+
+        // Insert mixed English + Chinese via Commit.
+        input.ime.push(ImeEvent::Commit("Hello ".into()));
+        input.ime.push(ImeEvent::Commit("世界".into()));
+        let r1 = apply_text_input(&mut input, &mut buf, 10);
+        assert!(r1.changed);
+        assert_eq!(buf, "Hello 世界");
+        assert_eq!(input.caret, 8);
+
+        // Move caret left by 1 (between 世 and 界), compose inline Preedit in the middle, then commit.
+        input.keys.push(KeyInput::Left);
+        let _ = apply_text_input(&mut input, &mut buf, 10);
+        assert_eq!(input.caret, 7);
+
+        input.ime.push(ImeEvent::SetPreedit { text: "xin".into(), selected_range: Some((0, 2)) });
+        let _ = apply_text_input(&mut input, &mut buf, 10);
+        let disp = compose_display_text(&buf, input.caret, &input.preedit);
+        assert_eq!(disp.before, "Hello 世");
+        assert_eq!(disp.before_and_preedit, "Hello 世xin");
+        assert_eq!(disp.full, "Hello 世xin界");
+        assert_eq!(disp.caret_prefix, "Hello 世xi");
+
+        // Commit 4 chars into max_chars=10 (currently 8 chars -> only 2 chars fit, no UTF-8 panic).
+        input.ime.push(ImeEvent::Commit("新天地啊".into()));
+        let r2 = apply_text_input(&mut input, &mut buf, 10);
+        assert!(r2.changed);
+        assert_eq!(buf, "Hello 世新天界");
+        assert_eq!(buf.chars().count(), 10);
+        assert_eq!(input.caret, 9);
+
+        // Move to end, backspace deletes the full Chinese char '界'.
+        input.keys.push(KeyInput::End);
+        input.keys.push(KeyInput::Backspace);
+        let r3 = apply_text_input(&mut input, &mut buf, 10);
+        assert!(r3.changed);
+        assert_eq!(buf, "Hello 世新天");
+        assert_eq!(input.caret, 9);
+
+        // Move home and Delete removes 'H'.
+        input.keys.push(KeyInput::Home);
+        input.keys.push(KeyInput::Delete);
+        let _ = apply_text_input(&mut input, &mut buf, 10);
+        assert_eq!(buf, "ello 世新天");
+        assert_eq!(input.caret, 0);
+
+        // Enter submits committed text when preedit is empty.
+        input.keys.push(KeyInput::Enter);
+        let r4 = apply_text_input(&mut input, &mut buf, 10);
+        assert!(r4.submitted);
+        assert_eq!(buf, "ello 世新天");
+    }
+
+    #[test]
+    fn clear_focus_cleans_up_residual_preedit_and_caret_rect() {
+        let mut input = focused_input("tasks.input");
+        input.preedit = PreeditState { text: "ceshi".into(), selected_range: Some((0, 5)) };
+        input.caret_rect = Some(Rect::new(40.0, 12.0, 1.0, 16.0));
+        input.ime.push(ImeEvent::SetPreedit { text: "abc".into(), selected_range: None });
+
+        input.clear_focus();
+        assert_eq!(input.focused, None);
+        assert!(!input.ime_enabled);
+        assert!(input.preedit.is_empty());
+        assert!(input.ime.is_empty());
+        assert_eq!(input.caret_rect, None);
     }
 }

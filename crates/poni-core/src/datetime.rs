@@ -1,6 +1,7 @@
 //! Calendar helpers. The Windows layer supplies the local wall-clock time
 //! (`GetLocalTime`); everything here is pure arithmetic.
 
+use crate::i18n::Locale;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,7 +78,54 @@ pub fn days_in_month(year: i32, month: u8) -> u8 {
 }
 
 pub const WEEKDAY_SHORT: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+pub const WEEKDAY_SHORT_ZH: [&str; 7] = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+pub const WEEKDAY_LONG: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+pub const WEEKDAY_LONG_ZH: [&str; 7] = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+pub const WEEKDAY_INITIALS_EN: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
+pub const WEEKDAY_INITIALS_ZH: [&str; 7] = ["一", "二", "三", "四", "五", "六", "日"];
 pub const MONTH_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+pub const MONTH_LONG: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+pub const MONTH_ZH: [&str; 12] = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+
+pub fn weekday_short(weekday: u8, locale: Locale) -> &'static str {
+    let idx = (weekday as usize) % 7;
+    match locale {
+        Locale::En => WEEKDAY_SHORT[idx],
+        Locale::ZhCn => WEEKDAY_SHORT_ZH[idx],
+    }
+}
+
+pub fn weekday_long(weekday: u8, locale: Locale) -> &'static str {
+    let idx = (weekday as usize) % 7;
+    match locale {
+        Locale::En => WEEKDAY_LONG[idx],
+        Locale::ZhCn => WEEKDAY_LONG_ZH[idx],
+    }
+}
+
+/// Monday-first single-glyph weekday headers for calendar grids.
+pub fn weekday_initials(locale: Locale) -> [&'static str; 7] {
+    match locale {
+        Locale::En => WEEKDAY_INITIALS_EN,
+        Locale::ZhCn => WEEKDAY_INITIALS_ZH,
+    }
+}
+
+pub fn month_short(month: u8, locale: Locale) -> &'static str {
+    let idx = (month.clamp(1, 12) - 1) as usize;
+    match locale {
+        Locale::En => MONTH_SHORT[idx],
+        Locale::ZhCn => MONTH_ZH[idx],
+    }
+}
+
+pub fn month_long(month: u8, locale: Locale) -> &'static str {
+    let idx = (month.clamp(1, 12) - 1) as usize;
+    match locale {
+        Locale::En => MONTH_LONG[idx],
+        Locale::ZhCn => MONTH_ZH[idx],
+    }
+}
 
 /// "Sat 24 Oct"
 pub fn fmt_date_short(t: &LocalDateTime) -> String {
@@ -87,6 +135,38 @@ pub fn fmt_date_short(t: &LocalDateTime) -> String {
         t.day,
         MONTH_SHORT[(t.month.clamp(1, 12) - 1) as usize]
     )
+}
+
+/// Localized short date: `"Thu, Dec 3"` (En) / `"12月3日 周四"` (ZhCn).
+pub fn fmt_date_short_for(t: &LocalDateTime, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{}, {} {}", weekday_short(t.weekday(), Locale::En), month_short(t.month, Locale::En), t.day),
+        Locale::ZhCn => format!("{}月{}日 {}", t.month.clamp(1, 12), t.day, weekday_short(t.weekday(), Locale::ZhCn)),
+    }
+}
+
+/// Localized year & month: `"December 2026"` (En) / `"2026年12月"` (ZhCn).
+pub fn fmt_year_month(year: i32, month: u8, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{} {}", month_long(month, Locale::En), year),
+        Locale::ZhCn => format!("{}年{}月", year, month.clamp(1, 12)),
+    }
+}
+
+/// Localized day & full month: `"24 October"` (En) / `"10月24日"` (ZhCn).
+pub fn fmt_month_day(month: u8, day: u8, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{} {}", day, month_long(month, Locale::En)),
+        Locale::ZhCn => format!("{}月{}日", month.clamp(1, 12), day),
+    }
+}
+
+/// Localized day & short month: `"24 Sep"` (En) / `"9月24日"` (ZhCn).
+pub fn fmt_month_day_short(month: u8, day: u8, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{} {}", day, month_short(month, Locale::En)),
+        Locale::ZhCn => format!("{}月{}日", month.clamp(1, 12), day),
+    }
 }
 
 /// "19:05" or "7:05 PM"
@@ -117,6 +197,24 @@ pub fn fmt_duration(secs: f64) -> String {
 pub fn fmt_countdown(secs: f64) -> String {
     let s = secs.max(0.0).ceil() as u64;
     format!("{:02}:{:02}", s / 60, s % 60)
+}
+
+/// The five-week calendar grid on Today: 35 days starting from this week's Monday.
+pub const GRID_DAYS: i64 = 35;
+
+/// The grid's first date: the Monday of `today`'s week (days since 1970-01-01).
+pub fn grid_start(today: i64) -> i64 {
+    today - (i64::from(weekday_from_days(today)) + 6) % 7
+}
+
+/// "YYYY-MM-DD" (or "YYYY-MM-DD HH:MM") as days since 1970-01-01.
+pub fn day_num(s: &str) -> Option<i64> {
+    let mut it = s.get(..10)?.split('-');
+    let y: i32 = it.next()?.parse().ok()?;
+    let m: u8 = it.next()?.parse().ok()?;
+    let d: u8 = it.next()?.parse().ok()?;
+    ((1..=12).contains(&m) && (1..=31).contains(&d) && (s.len() == 10 || s.as_bytes().get(10) == Some(&b' ')))
+        .then(|| days_from_civil(y, m, d))
 }
 
 /// Month grid with weeks starting on Monday: 6 rows × 7 columns of day
@@ -183,5 +281,48 @@ mod tests {
         assert_eq!(g[0][2], None);
         let last = g.iter().flatten().filter_map(|d| *d).max().unwrap();
         assert_eq!(last, 31);
+    }
+
+    #[test]
+    fn five_week_grid_starts_on_monday_of_todays_week() {
+        assert_eq!(GRID_DAYS, 35);
+        // 2026-10-26 is Monday -> starts on itself.
+        let mon = days_from_civil(2026, 10, 26);
+        assert_eq!(grid_start(mon), mon);
+        // 2026-10-28 is Wednesday -> starts on Monday 2026-10-26.
+        let wed = days_from_civil(2026, 10, 28);
+        assert_eq!(grid_start(wed), mon);
+        // 2026-11-01 is Sunday -> starts on Monday 2026-10-26.
+        let sun = days_from_civil(2026, 11, 1);
+        assert_eq!(grid_start(sun), mon);
+        // day_num parses YYYY-MM-DD and rejects invalid dates.
+        assert_eq!(day_num("2026-10-26"), Some(mon));
+        assert_eq!(day_num("2026-13-01"), None);
+        assert_eq!(day_num("bad"), None);
+    }
+
+    #[test]
+    fn bilingual_date_weekday_and_month_formats() {
+        // 2026-12-03 is a Thursday.
+        let t = LocalDateTime { year: 2026, month: 12, day: 3, hour: 9, minute: 30, second: 0 };
+        assert_eq!(t.weekday(), 4);
+        assert_eq!(fmt_date_short_for(&t, Locale::En), "Thu, Dec 3");
+        assert_eq!(fmt_date_short_for(&t, Locale::ZhCn), "12月3日 周四");
+        assert_eq!(fmt_year_month(2026, 12, Locale::En), "December 2026");
+        assert_eq!(fmt_year_month(2026, 12, Locale::ZhCn), "2026年12月");
+        assert_eq!(fmt_month_day(12, 3, Locale::En), "3 December");
+        assert_eq!(fmt_month_day(12, 3, Locale::ZhCn), "12月3日");
+        assert_eq!(fmt_month_day_short(9, 24, Locale::En), "24 Sep");
+        assert_eq!(fmt_month_day_short(9, 24, Locale::ZhCn), "9月24日");
+        assert_eq!(weekday_short(4, Locale::En), "Thu");
+        assert_eq!(weekday_short(4, Locale::ZhCn), "周四");
+        assert_eq!(weekday_long(4, Locale::En), "Thursday");
+        assert_eq!(weekday_long(4, Locale::ZhCn), "星期四");
+        assert_eq!(weekday_initials(Locale::En), ["M", "T", "W", "T", "F", "S", "S"]);
+        assert_eq!(weekday_initials(Locale::ZhCn), ["一", "二", "三", "四", "五", "六", "日"]);
+        assert_eq!(month_short(12, Locale::En), "Dec");
+        assert_eq!(month_short(12, Locale::ZhCn), "12月");
+        assert_eq!(month_long(12, Locale::En), "December");
+        assert_eq!(month_long(12, Locale::ZhCn), "12月");
     }
 }

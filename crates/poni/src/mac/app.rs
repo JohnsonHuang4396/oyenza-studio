@@ -12,8 +12,8 @@
 
 use crate::activities::{self, Mode};
 use crate::clock;
-use crate::commands::{Command, MediaCmd, OyenzaCmd, PhoneCmd, Sound, UsageCmd};
-use crate::events::{AppEvent, EventSink, OyenzaEvent};
+use crate::commands::{Command, MediaCmd, PhoneCmd, Sound};
+use crate::events::{AppEvent, EventSink};
 use crate::gfx::{scale_about, union_rect, Canvas, Gfx, Matrix3x2};
 use crate::glass;
 use crate::icons::Icon;
@@ -29,7 +29,7 @@ use crate::settings_host;
 use crate::settings_window::{self, Section};
 use crate::events::{AppleMusicStatus, LyricsResult};
 use crate::state::{
-    AppState, HudKind, InlineAction, Locate, LyricsState, LyricsStatus, Notice, NoticeAction, OyenzaLink, PhoneAsk, PhoneDrop, PhoneTransfer, PrayerState,
+    AppState, HudKind, InlineAction, Locate, LyricsState, LyricsStatus, NoticeAction, PhoneAsk, PhoneDrop, PhoneTransfer, PrayerState,
     VolumeState,
 };
 use crate::ui::{wid, CursorKind, Hit, Input, KeyInput, MouseButton, Ui};
@@ -41,13 +41,13 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification, NSCursor, NSEvent, NSEventMask, NSMenu};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGContext;
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSTimer};
-use poni_core::addons::{Status as AddonStatus, DOWNLOADER, HEALTH, JAPANESE_READINGS, PRAYER_TIMES, SYSTEM};
+use objc2_foundation::{NSLocale, NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSTimer};
+use poni_core::addons::{Status as AddonStatus, JAPANESE_READINGS, PRAYER_TIMES, SYSTEM};
 use poni_core::frametime::MotionStats;
+use poni_core::i18n::{resolve_system_locale, tr, Locale};
 use poni_core::phonedrop::{Event as PhoneEvent, QrMatrix};
 use poni_core::geom::{palette, Color, Point, Rect};
 use poni_core::look::{Look, Material};
-use poni_core::oyenza;
 use poni_core::prayer::{Due, PlaceList, Prayer, PrayerMoment};
 use poni_core::settings::{IdleStyle, PrayerSound, Settings, Theme};
 use poni_core::spot;
@@ -107,10 +107,8 @@ enum Timer {
     Minute,
     Smoke,
     Stats,
-    /// The next read of the update file (`crate::updates`).
-    Update,
 }
-const TIMERS: [Timer; 8] = [Timer::Hover, Timer::Collapse, Timer::Wake, Timer::Save, Timer::Minute, Timer::Smoke, Timer::Stats, Timer::Update];
+const TIMERS: [Timer; 7] = [Timer::Hover, Timer::Collapse, Timer::Wake, Timer::Save, Timer::Minute, Timer::Smoke, Timer::Stats];
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -205,12 +203,6 @@ pub fn main_entry() -> i32 {
             return 0;
         }
     };
-    // Install on next start: the new version, downloaded and checked
-    // earlier, takes this copy's place now, before any window, and opens
-    // once this copy has quit.
-    if smoke_dir.is_none() && crate::updates::pending_install() {
-        return 0;
-    }
     let nsapp = NSApplication::sharedApplication(mtm);
     // A menu bar app: no Dock icon, no menu bar of its own.
     nsapp.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -222,6 +214,13 @@ pub fn main_entry() -> i32 {
     pinfo!("started; running");
     nsapp.run();
     0
+}
+
+/// Read macOS's ordered preferred languages and resolve to a [`Locale`].
+fn detect_system_locale() -> Locale {
+    let langs = NSLocale::preferredLanguages();
+    let tags: Vec<String> = langs.iter().map(|s| s.to_string()).collect();
+    resolve_system_locale(&tags)
 }
 
 /// Hold a lock file for as long as Poni runs. `Err` = another copy holds it.
@@ -326,6 +325,10 @@ pub fn start_pending_drag() {
 
 pub fn on_resign_key() {
     enter(|a| a.on_resign_key());
+}
+
+pub fn on_resign_key_force() {
+    enter(|a| a.on_resign_key_force());
 }
 
 pub fn on_menu(cmd: MenuCmd) {
@@ -477,18 +480,6 @@ pub struct App {
     /// A full-screen app is in front and Hide is picked: the island is closed
     /// and draws nothing until it's back (`apply_fullscreen`).
     fullscreen_hidden: bool,
-    /// Oyenza sign-in's worker: from the start when this Mac is signed in (or
-    /// a sign-out still has to reach the server), else from the first sign-in.
-    oyenza: Option<services::oyenza::OyenzaService>,
-    /// The Oyenza page is on screen: its day list stays live (`services::oyenza`).
-    oyenza_watch: bool,
-    /// The Today page is on screen: the worker asks for the day (`services::oyenza`).
-    today_watch: bool,
-    /// The Health page is on screen (it asks for the phone's steps as it opens).
-    health_shown: bool,
-    /// The IELTS or Add-ons page is on screen (it asks whether the account
-    /// has Studio Pro as it opens).
-    pro_shown: bool,
     /// Files are being dragged over the island.
     drag_hover: bool,
     /// The right-click menu is open over the open island: the pointer on
@@ -509,36 +500,10 @@ pub struct App {
     lyrics: Option<services::lyrics::LyricsService>,
     /// The add-ons' downloader: only while an add-on is switched on.
     addons: Option<services::addons::AddonService>,
-    /// The Downloader add-on's runner: started at the first download.
-    downloader: Option<services::downloader::DownloaderService>,
-    /// The IELTS coach's calls, microphone and voice, each only while needed.
-    ielts: services::ielts::Kit,
-    /// The IELTS coach paused the music playing as its session began.
-    ielts_music: bool,
-    /// The IELTS page was on screen at the last tick.
-    ielts_shown: bool,
-    /// The IELTS page held the island open at the last tick.
-    ielts_held: bool,
-    /// The Notes page's meeting while it is recorded (only then).
-    notes_rec: Option<services::notes::Recording>,
-    /// Its live words (Studio Pro, the person's switch), only then.
-    notes_live: Option<services::notes_live::LiveWords>,
-    /// The meeting's audio once stopped, kept until its notes are saved (or
-    /// it is thrown away), for Try again.
-    notes_take: Option<services::notes::Take>,
-    /// When the meeting being taken down began (local time, for its notes).
-    notes_started: poni_core::datetime::LocalDateTime,
     /// The Stocks page's prices: started the first time the page opens.
     stocks: Option<services::stocks::StocksService>,
     /// The Stocks page was on screen at the last look (`set_stocks_watch`).
     stocks_open: bool,
-    /// The AI tab's worker: started the first time the tab opens or its
-    /// notices are on (`set_usage_watch`).
-    usage: Option<services::usage::UsageService>,
-    /// What it was last told.
-    usage_watch: services::usage::Watch,
-    /// New versions (`crate::updates`); None in the smoke test.
-    updater: Option<crate::updates::Updater>,
     /// Prayer times' adzan, while it plays.
     adzan: services::adzan::AdzanPlayer,
     /// Caffeine's reminder before last call: its minute and the day it showed.
@@ -561,18 +526,6 @@ pub struct App {
     smoke_devices: Option<(u32, Result<(), i32>)>,
     /// The smoke run's full-screen window (a second copy of the app).
     smoke_full_screen: Option<std::process::Child>,
-    /// The Oyenza step's POST through the Mac's HTTP client: (arrived and answered, what happened).
-    smoke_post: Option<(bool, String)>,
-    /// The IELTS coach's voice steps: the line playing and how it went.
-    smoke_voice: Option<SmokeVoice>,
-    /// Its microphone steps: what `Mic::start` gave, then what `stop` gave
-    /// (whether that's right, and what happened).
-    smoke_mic: Option<Result<services::mic::Mic, services::mic::MicError>>,
-    smoke_mic_stop: Option<(bool, String)>,
-    /// Meeting notes' recording step: the recording (or why none), then
-    /// what stopping it gave.
-    smoke_notes: Option<Result<(services::notes::Recording, bool, bool), poni_core::notes::CaptureIssue>>,
-    smoke_notes_stop: Option<(bool, String)>,
     /// The Caffeine steps: the drinks in the log before the one they add.
     smoke_drinks: Option<usize>,
     /// The island floated on the last frame (Pill letting go of the notch).
@@ -617,8 +570,7 @@ impl App {
         pinfo!("screen {}x{} pt at {}x, notch {:?}", screen.w, screen.h, screen.scale, screen.notch);
         let gfx = Gfx::new(screen.scale);
         let mut st = AppState::new(settings, store);
-        // The Downloader (Studio Pro): the Mac has it too.
-        st.downloader_offered = true;
+        st.system_locale = detect_system_locale();
         st.now = clock::mono();
         st.local = clock::local_now();
         st.unix = clock::unix_now();
@@ -671,11 +623,6 @@ impl App {
             away: (false, false),
             front_full_screen: false,
             fullscreen_hidden: false,
-            oyenza: None,
-            oyenza_watch: false,
-            today_watch: false,
-            health_shown: false,
-            pro_shown: false,
             drag_hover: false,
             menu_open: false,
             script_held: false,
@@ -686,20 +633,8 @@ impl App {
             media: None,
             lyrics: None,
             addons: None,
-            downloader: None,
-            ielts: Default::default(),
-            ielts_music: false,
-            ielts_shown: false,
-            ielts_held: false,
-            notes_rec: None,
-            notes_live: None,
-            notes_take: None,
-            notes_started: Default::default(),
             stocks: None,
             stocks_open: false,
-            usage: None,
-            usage_watch: services::usage::Watch::default(),
-            updater: None,
             adzan: Default::default(),
             last_call: Default::default(),
             motion: None,
@@ -713,12 +648,6 @@ impl App {
             smoke_point: None,
             smoke_devices: None,
             smoke_full_screen: None,
-            smoke_post: None,
-            smoke_voice: None,
-            smoke_mic: None,
-            smoke_mic_stop: None,
-            smoke_notes: None,
-            smoke_notes_stop: None,
             smoke_drinks: None,
             was_floating: false,
             rec_port: None,
@@ -732,11 +661,7 @@ impl App {
         self.island.set_floating(self.gap_target(&self.mode));
         let g = self.geom_for(&self.mode);
         self.island.snap(g);
-        if self.smoke.is_none() {
-            self.updater = Some(crate::updates::Updater::start(paths::data_dir().join("update.json"), &mut self.st, crate::updates::unix_now()));
-        }
-        let line = crate::updates::menu_line(&self.st, self.updater.is_some());
-        self.menubar = Some(MenuBar::add(self.mtm, &self.menu_settings(), self.st.pinned, services::login::status(), &self.st.oyenza.link, line));
+        self.menubar = Some(MenuBar::add(self.mtm, &self.menu_settings(), self.st.pinned, services::login::status(), self.st.locale()));
         self.st.power = services::power::query();
         services::power::watch(self.sink.clone());
         services::audio::start(self.sink.clone());
@@ -749,12 +674,6 @@ impl App {
             }
         };
         self.sync_addons();
-        // A meeting the app closed on, waiting to be written up.
-        if self.st.notes_on() && self.smoke.is_none() {
-            self.notes_restore();
-        }
-        self.schedule_update();
-        self.fetch_setup();
         // Oyenza Studio Recorder installed: the Record tab can show (one
         // Launch Services question); its port is open either way, for the
         // recorder installed later.
@@ -772,21 +691,33 @@ impl App {
         self.schedule_minute_timer();
         services::sysmon::watch_away(self.mtm, self.sink.clone());
         services::fullscreen::watch(self.mtm, self.sink.clone());
-        // Signed in to Oyenza (or a sign-out still to tell it): the worker says
-        // who, then asks at its pace. Never signed in: nothing starts.
-        if paths::oyenza_link_path().exists() || paths::oyenza_revoke_path().exists() {
-            self.start_oyenza();
-        }
         if self.st.settings.system_history_on() {
             self.start_sysmon();
         }
         if self.first_run && self.smoke.is_none() {
-            let place = if self.screen.notch.is_some() { "Point at the notch to open it" } else { "Point at the island to open it" };
-            self.st.notify(Icon::CheckCircle, self.st.accent, "Oyenza Studio is on", place, 6.0, None);
+            let locale = self.st.locale();
+            let place = if self.screen.notch.is_some() {
+                tr(locale, "Point at the notch to open it", "将鼠标移至灵动岛即可展开")
+            } else {
+                tr(locale, "Point at the island to open it", "将鼠标移至灵动岛即可展开")
+            };
+            self.st.notify(Icon::CheckCircle, self.st.accent, tr(locale, "Oyenza Studio is on", "Oyenza Studio 已开启"), place, 6.0, None);
         }
         if self.smoke.is_none() {
             if let Some(dir) = services::trash_app_from_before_rename() {
-                self.st.notify(Icon::Trash, self.st.accent, "Oyen Poni is now Oyenza Studio", format!("The old copy in {dir} is in the Trash"), 8.0, None);
+                let locale = self.st.locale();
+                let sub = match locale {
+                    Locale::En => format!("The old copy in {dir} is in the Trash"),
+                    Locale::ZhCn => format!("{dir} 中的旧版本已移至废纸篓"),
+                };
+                self.st.notify(
+                    Icon::Trash,
+                    self.st.accent,
+                    tr(locale, "Oyen Poni is now Oyenza Studio", "Oyen Poni 已更名为 Oyenza Studio"),
+                    sub,
+                    8.0,
+                    None,
+                );
             }
         }
         if self.smoke.is_some() {
@@ -800,9 +731,6 @@ impl App {
     fn quit(&mut self, code: i32) {
         self.save_now();
         self.save_settings();
-        // Downloads under way end with the app (std::process::exit runs no
-        // destructors): yt-dlp's groups get their SIGTERM now.
-        self.downloader = None;
         pinfo!("Oyenza Studio exiting with code {code}");
         std::process::exit(code);
     }
@@ -915,7 +843,6 @@ impl App {
                 self.prayer_tick();
             }
             Timer::Smoke => self.smoke_step(),
-            Timer::Update => self.update_due(),
             Timer::Stats => {
                 if self.stats_on {
                     self.st.stats = services::sysstats::sample();
@@ -1015,6 +942,12 @@ impl App {
         if let Some(s) = self.settings_ui.as_mut() {
             s.view.dirty = true;
         }
+        if before.language != self.st.settings.language {
+            self.refresh_menu();
+            settings_host::set_title(self.st.locale());
+            settings_host::redraw();
+            self.request_frame();
+        }
         if before.theme != self.st.settings.theme {
             self.st.accent = theme_accent(self.st.settings.theme);
             // The menu ticks the theme and lists its idle looks (the status
@@ -1069,20 +1002,6 @@ impl App {
         if !before.prayer.follow_location && self.st.settings.prayer.follow_location && self.st.prayer_on() {
             self.locate();
         }
-        // The Downloader: off stops its downloads before its tools are deleted.
-        if before.addon_on(DOWNLOADER.id) && !self.st.settings.addon_on(DOWNLOADER.id) {
-            self.downloads_off();
-        }
-        // IELTS off: a session ends, the microphone and voice stop, the files go.
-        let ielts_id = poni_core::addons::IELTS.id;
-        if before.addon_on(ielts_id) && !self.st.settings.addon_on(ielts_id) {
-            self.ielts_off();
-        }
-        // Meeting notes off: a recording stops and its audio goes.
-        let notes_id = poni_core::addons::MEETING_NOTES.id;
-        if before.addon_on(notes_id) && !self.st.settings.addon_on(notes_id) {
-            self.notes_off();
-        }
         // An add-on switched on downloads its files; off deletes them.
         let mut addons_changed = false;
         for a in pages::addons::OFFERED {
@@ -1096,40 +1015,22 @@ impl App {
         if addons_changed {
             self.sync_addons();
         }
-        // Health on or off: the Oyenza worker asks for the steps only while
-        // it's on, and off forgets the ones it had.
-        if before.addon_on(HEALTH.id) != self.st.settings.addon_on(HEALTH.id) {
-            if !self.st.settings.addon_on(HEALTH.id) {
-                self.st.health = None;
-            }
-            self.tell_oyenza_activity();
-        }
-        // The AI tab's heads-up notices: its worker reads every few minutes only while they're on.
-        if before.usage.notices != self.st.settings.usage.notices {
-            self.set_usage_watch();
-        }
     }
 
     /// Hand the add-on switches to the downloader, starting it when one is
     /// on. It checks the files of the ones on (downloading what's missing),
     /// deletes those of one switched off, and sleeps in between; with none
-    /// on, it isn't started (see `AppEvent::Addon` for its end). A Studio Pro
-    /// add-on's files (the Downloader's tools) wait for Pro (`pro_changed`).
+    /// on, it isn't started (see `AppEvent::Addon` for its end).
     fn sync_addons(&mut self) {
         let on: Vec<&'static str> = pages::addons::OFFERED.iter().filter(|a| a.downloads() && self.st.settings.addon_on(a.id)).map(|a| a.id).collect();
-        let pro = self.st.studio_pro() == Some(true);
         match &self.addons {
             Some(svc) => {
                 for a in pages::addons::OFFERED {
                     svc.set(a.id, on.contains(&a.id));
                 }
-                svc.set_pro(pro);
             }
             None if !on.is_empty() => match services::addons::AddonService::start(self.sink.clone(), on) {
-                Ok(svc) => {
-                    svc.set_pro(pro);
-                    self.addons = Some(svc);
-                }
+                Ok(svc) => self.addons = Some(svc),
                 Err(e) => pwarn!("add-ons: unavailable ({e})"),
             },
             None => {}
@@ -1158,15 +1059,12 @@ impl App {
             }
             None => {
                 let scale = settings_host::create(self.mtm);
+                settings_host::set_title(self.st.locale());
                 self.settings_ui = Some(SettingsUi { view: settings_window::View::new(section.unwrap_or(Section::General)), gfx: Gfx::new(scale), draw_ms: 0.0, draw_max_ms: 0.0, frame_t: None });
                 // Start at login's switch reads it.
                 self.st.ui.autostart = Some(services::login::status() == Login::On);
                 pinfo!("settings window: open");
             }
-        }
-        // Add-ons lists IELTS and Meeting notes by the account's Pro, as its tab does.
-        if self.settings_ui.as_ref().is_some_and(|s| s.view.section == Section::Addons) {
-            self.oyenza(OyenzaCmd::CheckPro);
         }
         self.pending.push(Deferred::ShowSettings);
     }
@@ -1186,7 +1084,6 @@ impl App {
             top: settings_host::TITLEBAR,
             still: settings_host::reduce_motion() || !settings_host::has_frames(),
         };
-        let before = ui.view.section;
         let started = std::time::Instant::now();
         let out = {
             let mut canvas = ui.gfx.canvas(ctx);
@@ -1194,7 +1091,6 @@ impl App {
         };
         ui.draw_ms = started.elapsed().as_secs_f32() * 1000.0;
         ui.draw_max_ms = ui.draw_max_ms.max(ui.draw_ms);
-        let after = ui.view.section;
         // A switch sliding, a highlight gliding: frames at the screen's rate until it arrives.
         if out.moving {
             settings_host::set_frames(true);
@@ -1204,9 +1100,6 @@ impl App {
         }
         if out.again {
             settings_host::redraw();
-        }
-        if after != before && after == Section::Addons {
-            self.oyenza(OyenzaCmd::CheckPro);
         }
         if !self.st.cmds.is_empty() {
             self.request_frame();
@@ -1298,11 +1191,6 @@ impl App {
             MenuCmd::AppleMusicToken => self.use_apple_music_token(),
             MenuCmd::AppleMusicHelp => services::open(APPLE_MUSIC_HELP_URL),
             MenuCmd::AppleMusicForget => self.forget_apple_music_token(),
-            MenuCmd::OyenzaSignIn => self.oyenza(OyenzaCmd::SignIn),
-            MenuCmd::OyenzaCancel => self.oyenza(OyenzaCmd::Cancel),
-            MenuCmd::OyenzaDisconnect => self.oyenza(OyenzaCmd::Disconnect),
-            MenuCmd::OyenzaOpen => services::open(oyenza::WEB),
-            MenuCmd::ToggleOyenzaAmounts => s.oyenza_show_amounts = !s.oyenza_show_amounts,
             MenuCmd::ToggleLogin => self.toggle_login(),
             MenuCmd::OpenSettings => {
                 if !paths::settings_path().exists() {
@@ -1323,18 +1211,20 @@ impl App {
                     }
                     Err(e) => {
                         pwarn!("settings.json not reloaded: {e}");
-                        self.st.notify(Icon::Sliders, palette::ORANGE, "Settings not reloaded", "settings.json has an error; see poni.log", 5.0, None);
+                        let locale = self.st.locale();
+                        self.st.notify(
+                            Icon::Sliders,
+                            palette::ORANGE,
+                            tr(locale, "Settings not reloaded", "设置未重新加载"),
+                            tr(locale, "settings.json has an error; see poni.log", "settings.json 存在错误，请查看 poni.log"),
+                            5.0,
+                            None,
+                        );
                     }
                 }
             }
             MenuCmd::OpenDataFolder => services::open(&paths::data_dir().to_string_lossy()),
             MenuCmd::About => services::open(&crate::version::notes_url()),
-            // "Update to x…": the island opens on the Update sheet.
-            MenuCmd::Update => {
-                self.st.open_update();
-                self.expand();
-            }
-            MenuCmd::CheckForUpdates => self.check_for_updates(),
             MenuCmd::RecordScreen => services::recorder::record_screen(self.mtm),
             MenuCmd::Quit => {
                 self.quit(0);
@@ -1349,10 +1239,10 @@ impl App {
 
     fn refresh_menu(&mut self) {
         let login = services::login::status();
-        let line = crate::updates::menu_line(&self.st, self.updater.is_some());
         let s = self.menu_settings();
+        let locale = self.st.locale();
         if let Some(m) = self.menubar.as_mut() {
-            m.refresh(self.mtm, &s, self.st.pinned, login, &self.st.oyenza.link, line);
+            m.refresh(self.mtm, &s, self.st.pinned, login, locale);
         }
     }
 
@@ -1380,14 +1270,23 @@ impl App {
         match result {
             Err(e) => {
                 pwarn!("start at login: {e}");
-                self.st.notify(Icon::Sliders, palette::ORANGE, "Couldn't start at login", e, 6.0, None);
+                let locale = self.st.locale();
+                self.st.notify(Icon::Sliders, palette::ORANGE, tr(locale, "Couldn't start at login", "无法设置登录时启动"), e, 6.0, None);
             }
             Ok(()) => {
                 let now = services::login::status();
                 pinfo!("start at login: {now:?}");
                 if now == Login::NeedsApproval {
                     services::login::open_settings();
-                    self.st.notify(Icon::Sliders, palette::ORANGE, "Allow Oyenza Studio to start at login", "Turn it on in Login Items", 8.0, None);
+                    let locale = self.st.locale();
+                    self.st.notify(
+                        Icon::Sliders,
+                        palette::ORANGE,
+                        tr(locale, "Allow Oyenza Studio to start at login", "请允许 Oyenza Studio 登录时启动"),
+                        tr(locale, "Turn it on in Login Items", "请在「登录项」中开启"),
+                        8.0,
+                        None,
+                    );
                 }
             }
         }
@@ -1396,14 +1295,29 @@ impl App {
     /// Save the Apple Music token copied from the browser, and take it off
     /// the clipboard.
     fn use_apple_music_token(&mut self) {
+        let locale = self.st.locale();
         let text = services::clipboard::read_text().unwrap_or_default();
         let Some(token) = poni_core::applemusic::clean_user_token(&text) else {
-            self.st.notify(Icon::Lyrics, palette::ORANGE, "No Apple Music token copied", "Copy media-user-token first", 6.0, None);
+            self.st.notify(
+                Icon::Lyrics,
+                palette::ORANGE,
+                tr(locale, "No Apple Music token copied", "未检测到 Apple Music 令牌"),
+                tr(locale, "Copy media-user-token first", "请先复制 media-user-token"),
+                6.0,
+                None,
+            );
             return;
         };
         if let Err(e) = services::secret::save(&paths::apple_music_token_path(), &token) {
             pwarn!("apple music: cannot save the token ({e})");
-            self.st.notify(Icon::Lyrics, palette::ORANGE, "Couldn't save the token", "Details in poni.log", 5.0, None);
+            self.st.notify(
+                Icon::Lyrics,
+                palette::ORANGE,
+                tr(locale, "Couldn't save the token", "无法保存令牌"),
+                tr(locale, "Details in poni.log", "详情请查看 poni.log"),
+                5.0,
+                None,
+            );
             return;
         }
         pinfo!("apple music: token saved");
@@ -1412,13 +1326,28 @@ impl App {
             l.apple_token_changed();
         }
         self.refetch_lyrics();
-        self.st.notify(Icon::Lyrics, palette::BLUE, "Checking the Apple Music token", "One moment", 4.0, None);
+        self.st.notify(
+            Icon::Lyrics,
+            palette::BLUE,
+            tr(locale, "Checking the Apple Music token", "正在验证 Apple Music 令牌"),
+            tr(locale, "One moment", "请稍候"),
+            4.0,
+            None,
+        );
     }
 
     fn forget_apple_music_token(&mut self) {
+        let locale = self.st.locale();
         if let Err(e) = services::secret::delete(&paths::apple_music_token_path()) {
             pwarn!("apple music: cannot remove the token ({e})");
-            self.st.notify(Icon::Lyrics, palette::ORANGE, "Couldn't remove the token", "Details in poni.log", 5.0, None);
+            self.st.notify(
+                Icon::Lyrics,
+                palette::ORANGE,
+                tr(locale, "Couldn't remove the token", "无法移除令牌"),
+                tr(locale, "Details in poni.log", "详情请查看 poni.log"),
+                5.0,
+                None,
+            );
             return;
         }
         pinfo!("apple music: token removed");
@@ -1426,15 +1355,39 @@ impl App {
             l.apple_token_changed();
         }
         self.refetch_lyrics();
-        self.st.notify(Icon::Lyrics, palette::BLUE, "Apple Music lyrics off", "Lyrics from LRCLIB only", 4.0, None);
+        self.st.notify(
+            Icon::Lyrics,
+            palette::BLUE,
+            tr(locale, "Apple Music lyrics off", "已关闭 Apple Music 歌词"),
+            tr(locale, "Lyrics from LRCLIB only", "仅使用 LRCLIB 歌词"),
+            4.0,
+            None,
+        );
     }
 
     fn on_apple_music(&mut self, status: AppleMusicStatus) {
+        let locale = self.st.locale();
         let (color, title, subtitle) = match status {
-            AppleMusicStatus::Accepted => (palette::GREEN, "Apple Music lyrics on", "LRCLIB fills in the rest"),
-            AppleMusicStatus::Rejected => (palette::ORANGE, "Apple Music token not accepted", "Copy a fresh one from music.apple.com"),
-            AppleMusicStatus::Unreachable => (palette::ORANGE, "Can't reach Apple Music", "Token saved; trying again later"),
-            AppleMusicStatus::NoAccess => (palette::ORANGE, "No lyrics from Apple Music", "They need an Apple Music subscription"),
+            AppleMusicStatus::Accepted => (
+                palette::GREEN,
+                tr(locale, "Apple Music lyrics on", "Apple Music 歌词已开启"),
+                tr(locale, "LRCLIB fills in the rest", "其余歌曲由 LRCLIB 补全"),
+            ),
+            AppleMusicStatus::Rejected => (
+                palette::ORANGE,
+                tr(locale, "Apple Music token not accepted", "Apple Music 令牌无效"),
+                tr(locale, "Copy a fresh one from music.apple.com", "请从 music.apple.com 重新复制"),
+            ),
+            AppleMusicStatus::Unreachable => (
+                palette::ORANGE,
+                tr(locale, "Can't reach Apple Music", "无法连接 Apple Music"),
+                tr(locale, "Token saved; trying again later", "令牌已保存，稍后将自动重试"),
+            ),
+            AppleMusicStatus::NoAccess => (
+                palette::ORANGE,
+                tr(locale, "No lyrics from Apple Music", "无法获取 Apple Music 歌词"),
+                tr(locale, "They need an Apple Music subscription", "需要有效的 Apple Music 订阅"),
+            ),
         };
         self.st.notify(Icon::Lyrics, color, title, subtitle, 6.0, None);
     }
@@ -1495,105 +1448,6 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------ new versions
-
-    /// Arm the update file's timer for the next read, or stop it while a
-    /// read runs.
-    fn schedule_update(&mut self) {
-        match self.updater.as_ref().and_then(|u| u.due_in(crate::updates::unix_now())) {
-            Some(s) => self.set_timer(Timer::Update, s.saturating_mul(1000).clamp(1000, u32::MAX as u64) as u32),
-            None => self.kill_timer(Timer::Update),
-        }
-    }
-
-    /// The timer fired, or someone came back: read the update file if a read
-    /// is due and someone is at the Mac, not in Low Power Mode. Otherwise it
-    /// waits; waking, unlocking and power changes call this again.
-    fn update_due(&mut self) {
-        let now = crate::updates::unix_now();
-        let away = self.away.0 || self.away.1 || self.st.power.saver;
-        match self.updater.as_ref().and_then(|u| u.due_in(now)) {
-            Some(0) if away => {}
-            Some(0) => self.read_update_file(now),
-            _ => self.schedule_update(),
-        }
-    }
-
-    /// Check for updates… (the menu): read the update file now, even in Low
-    /// Power Mode (someone asked); the answer goes on the island.
-    fn check_for_updates(&mut self) {
-        let now = crate::updates::unix_now();
-        if self.updater.as_mut().is_some_and(|u| u.ask(now)) {
-            self.read_update_file(now);
-        }
-        self.request_frame();
-    }
-
-    /// The add-on downloader's thread, started here when no add-on is on:
-    /// the update file is read and the DMG downloads on it.
-    fn start_addon_thread(&mut self) {
-        if self.addons.is_none() {
-            match services::addons::AddonService::start(self.sink.clone(), Vec::new()) {
-                Ok(svc) => self.addons = Some(svc),
-                Err(e) => pwarn!("add-ons: unavailable ({e})"),
-            }
-        }
-    }
-
-    /// Read the update file on the add-on downloader's thread; the answer
-    /// comes back as `UpdateEvent::Checked`.
-    fn read_update_file(&mut self, now: u64) {
-        self.start_addon_thread();
-        let started = self.addons.as_ref().map(|a| a.run(services::update::check_job(self.sink.clone()))).is_some();
-        if let Some(u) = self.updater.as_mut() {
-            u.begin();
-            if !started {
-                u.checked(&mut self.st, Err("the add-on thread isn't running".into()), now);
-                self.schedule_update();
-            }
-        }
-    }
-
-    /// The offered version's DMG, once per release, on the add-on thread,
-    /// which then takes its app out (after a look at the file, and at start
-    /// for one already offered). Only where this copy can replace itself.
-    fn fetch_setup(&mut self) {
-        let Some((d, path)) = self.updater.as_mut().and_then(|u| u.want_setup(&mut self.st)) else { return };
-        self.start_addon_thread();
-        let job = services::update::download_job(self.sink.clone(), d, path);
-        if self.addons.as_ref().map(|a| a.run(job)).is_none() && self.updater.as_mut().is_some_and(|u| u.fetched(&mut self.st, Err("the add-on thread isn't running".into()))) {
-            self.expand();
-        }
-    }
-
-    /// Install now (the Update sheet): put the new app in this copy's place,
-    /// quit (saving, as on any quit) and let it open. Where that can't be
-    /// done, the DMG: the one downloaded here if it is in (opened, to drag by
-    /// hand), else the one on the release page.
-    fn update_now(&mut self) {
-        let ready = self.updater.as_ref().and_then(|u| u.ready_setup(&self.st));
-        if let Some((app, d)) = ready {
-            match services::update::install(&app, d.version().unwrap_or_default()) {
-                Ok(()) => {
-                    pinfo!("updates: installing {}", d.file_name());
-                    self.quit(0);
-                    return;
-                }
-                Err(e) => pwarn!("updates: couldn't install in place ({e}); opening the DMG"),
-            }
-            if let Some(dmg) = self.updater.as_ref().and_then(|u| u.downloaded(&self.st)) {
-                services::open(&dmg.to_string_lossy());
-                self.collapse();
-                self.st.notify(Icon::Download, self.st.accent, "Install it by hand this time", "Drag Oyenza Studio to Applications in the window that opened", 10.0, None);
-                return;
-            }
-        }
-        if let Some(url) = self.updater.as_ref().and_then(|u| u.download_page(&self.st)) {
-            pinfo!("updates: opening {url}");
-            services::open(&url);
-        }
-    }
-
     /// The displays slept or woke, or the Mac locked or unlocked. While nobody
     /// can see the screen the System readings rest, and the minute they kept
     /// goes, so a minute from before never shows as the last one.
@@ -1609,13 +1463,8 @@ impl App {
         }
         if now {
             self.st.system.clear();
-        } else {
-            // Back: a read of the update file that came due meanwhile.
-            self.update_due();
         }
-        self.tell_oyenza_activity();
         self.set_stocks_watch();
-        self.set_usage_watch();
         self.apply_fullscreen();
     }
 
@@ -1625,11 +1474,6 @@ impl App {
     fn apply_fullscreen(&mut self) {
         let away = self.away.0 || self.away.1;
         let hide = self.front_full_screen && !away && self.st.settings.hide_in_fullscreen;
-        // Money and bill notices held back wait for the full-screen app to leave.
-        if !hide && !self.front_full_screen && self.st.oyenza.held.is_some() {
-            self.show_held_notice(clock::mono());
-            self.request_frame();
-        }
         if hide == self.fullscreen_hidden {
             return;
         }
@@ -1656,14 +1500,10 @@ impl App {
         self.st.now = now;
         let media_before = matches!(ev, AppEvent::Media(_) | AppEvent::MediaTimeline { .. }).then(|| self.media_snapshot());
         // What the Settings window shows that a service reports.
-        let shown = matches!(ev, AppEvent::Update(_) | AppEvent::Oyenza(_) | AppEvent::Addon { .. } | AppEvent::Usage(_) | AppEvent::Located(_));
+        let shown = matches!(ev, AppEvent::Addon { .. } | AppEvent::Located(_));
         if let Some(s) = self.settings_ui.as_mut().filter(|_| shown) {
             s.view.dirty = true;
         }
-        // A download's bytes coming in while nobody can see the island (locked,
-        // displays asleep) wait for the next frame something else asks for:
-        // the pill catches up then, as nothing else of it moves on its own.
-        let unseen = matches!(ev, AppEvent::Download { line: poni_core::ytdlp::Line::Progress { .. }, .. }) && (self.away.0 || self.away.1);
         match ev {
             AppEvent::Media(session) => {
                 let prev_key = self.st.media.as_ref().map(|m| m.track_key.clone());
@@ -1750,11 +1590,6 @@ impl App {
             AppEvent::Power(p) => {
                 let old = self.st.power;
                 self.st.power = p;
-                self.tell_oyenza_activity();
-                self.set_usage_watch();
-                if old.saver && !p.saver {
-                    self.update_due();
-                }
                 if self.st.settings.hud_power && p.has_battery {
                     if p.on_ac != old.on_ac {
                         self.st.show_hud(HudKind::Charging { percent: p.percent, plugged: p.on_ac }, 2.2);
@@ -1811,41 +1646,9 @@ impl App {
             AppEvent::Locked(on) => self.set_away(None, Some(on)),
             AppEvent::Phone(e) => self.on_phone(e),
             AppEvent::Addon { id, status } => self.on_addon(id, status),
-            AppEvent::Download { id, line } => self.download_line(id, line),
-            AppEvent::DownloadEnded { id, ok } => self.download_ended(id, ok),
-            AppEvent::Ielts(reply) => self.ielts_reply(*reply),
-            AppEvent::VoiceEnded => {
-                if let Some(v) = self.smoke_voice.as_mut() {
-                    v.ended.get_or_insert(now);
-                }
-                self.ielts_voice_ended();
-            }
-            AppEvent::MicFailed(why) => self.ielts_mic_failed(why),
-            AppEvent::Notes(reply) => self.notes_reply(*reply),
-            AppEvent::NotesStopped(issue) => self.notes_stopped(issue),
-            AppEvent::Update(services::update::UpdateEvent::Checked(r)) => {
-                let open = self.updater.as_mut().is_some_and(|u| u.checked(&mut self.st, r, crate::updates::unix_now()));
-                self.schedule_update();
-                self.fetch_setup();
-                self.refresh_menu();
-                // Check for updates… found a new version: the Update sheet.
-                if open {
-                    self.expand();
-                }
-                // A frame, so a new version's notice goes up now, not with the next redraw.
-                self.request_frame();
-            }
-            AppEvent::Update(services::update::UpdateEvent::Downloaded(r)) => {
-                // Check for updates… was waiting for it: the Update sheet.
-                if self.updater.as_mut().is_some_and(|u| u.fetched(&mut self.st, r)) {
-                    self.expand();
-                }
-                self.request_frame();
-            }
             AppEvent::Located(found) => self.on_located(found),
             AppEvent::Cities { file, got } => pages::prayer::cities_came(&mut self.st, file, got),
             AppEvent::Stocks(ev) => self.st.stocks.apply(ev, self.st.unix),
-            AppEvent::Usage(ev) => self.on_usage(ev),
             AppEvent::AdzanEnded => self.adzan_ended(),
             AppEvent::Log(s) => pinfo!("{s}"),
             AppEvent::Bluetooth { name, connected, battery, audio } => {
@@ -1857,14 +1660,11 @@ impl App {
                 self.front_full_screen = on;
                 self.apply_fullscreen();
             }
-            AppEvent::Oyenza(ev) => self.on_oyenza(ev),
         }
         if let Some(before) = media_before {
             self.after_media_change(before, now);
         }
-        if !unseen {
-            self.request_frame();
-        }
+        self.request_frame();
     }
 
     /// Where an add-on's files stand, from the downloader.
@@ -1893,9 +1693,7 @@ impl App {
         // Switched off and its files deleted: with no add-on on, the
         // downloader's thread ends (it starts again with the next switch-on).
         let ours = pages::addons::OFFERED.iter().any(|a| a.id == id);
-        // The update file is read on the same thread: it stays while this copy looks for new versions.
-        let in_use = self.updater.is_some();
-        if ours && status == AddonStatus::Off && !in_use && !pages::addons::OFFERED.iter().any(|a| a.downloads() && self.st.settings.addon_on(a.id)) {
+        if ours && status == AddonStatus::Off && !pages::addons::OFFERED.iter().any(|a| a.downloads() && self.st.settings.addon_on(a.id)) {
             self.addons = None;
         }
     }
@@ -2033,7 +1831,7 @@ impl App {
             PrayerSound::Adzan | PrayerSound::Tone => services::play(true),
             PrayerSound::Silent => {}
         }
-        let title = pages::prayer::moment_title(m.prayer);
+        let title = pages::prayer::moment_title_for(m.prayer, self.st.locale());
         let subtitle = format!("{} \u{b7} {place}", site.hhmm(m.at));
         let secs = if adzan { 200.0 } else { 60.0 };
         self.st.notify(Icon::Moon, self.st.accent, title, subtitle, secs, Some(NoticeAction::OpenPage(PageKind::Prayer)));
@@ -2590,6 +2388,20 @@ impl App {
                 }
                 self.request_frame();
             }
+            ViewInput::KeyCmd(k) => {
+                if !self.text_focus {
+                    return None;
+                }
+                self.input.keys.push(k);
+                self.request_frame();
+            }
+            ViewInput::Ime(ev) => {
+                if !self.text_focus {
+                    return None;
+                }
+                self.input.ime.push(ev);
+                self.request_frame();
+            }
         }
         None
     }
@@ -2603,7 +2415,6 @@ impl App {
         if let Some(n) = self.st.notice.take_if(|_| shown) {
             match n.action {
                 Some(NoticeAction::OpenPage(p)) => self.st.page = p,
-                Some(NoticeAction::OpenUpdate) => self.st.open_update(),
                 Some(NoticeAction::OpenApp(_)) => {}
                 Some(NoticeAction::StartFocus) => {
                     self.st.page = PageKind::Focus;
@@ -2665,11 +2476,23 @@ impl App {
     }
 
     fn on_resign_key(&mut self) {
+        if window::is_ime_composing() {
+            return;
+        }
         // The person clicked elsewhere: the text field let go of the keyboard.
         self.pending.push(Deferred::ReleaseKeyboard);
-        if self.text_focus {
-            self.text_focus = false;
-            self.input.focused = None;
+        if window::apply_focus_resign(&mut self.text_focus, &mut self.input, false) {
+            self.maybe_schedule_collapse();
+            self.request_frame();
+        }
+    }
+
+    fn on_resign_key_force(&mut self) {
+        if !self.text_focus && self.input.preedit.is_empty() && !window::is_ime_composing() {
+            return;
+        }
+        self.pending.push(Deferred::ReleaseKeyboard);
+        if window::apply_focus_resign(&mut self.text_focus, &mut self.input, true) {
             self.maybe_schedule_collapse();
             self.request_frame();
         }
@@ -2691,9 +2514,6 @@ impl App {
                 self.st.page = PageKind::Record;
             } else if self.st.page == PageKind::Record && !self.st.record_on() {
                 self.st.page = pages::first_tab(&self.st);
-            } else if self.mode == Mode::Activity(activities::Activity::Download) {
-                // The download pill opens on its page.
-                self.st.page = PageKind::Downloads;
             }
         }
         self.request_frame();
@@ -2781,14 +2601,10 @@ impl App {
             }
             self.set_stats(false);
             self.set_sysmon(false);
-            // Oyen arrives in his tab again at the next opening.
-            self.st.ui.oyen_tab = None;
             // Settings closes with the island: it opens again on the page it was opened from.
             if self.st.page == PageKind::Settings {
                 self.st.page = self.st.ui.before_settings.take().filter(|p| pages::tabs(&self.st).contains(p)).unwrap_or_else(|| pages::first_tab(&self.st));
             }
-            self.st.update.sheet = false;
-            self.st.update.said = None;
             // A notice that arrived while expanded gets its full time now.
             let min_until = self.st.now + 4.0;
             if let Some(n) = self.st.notice.as_mut() {
@@ -2801,11 +2617,8 @@ impl App {
     fn set_page(&mut self, p: PageKind) {
         if p != self.st.page {
             self.st.page = p;
-            self.st.ui.addon_about = None;
             // Settings is never where the island opens next time.
             if p != PageKind::Settings {
-                self.st.update.sheet = false;
-                self.st.update.said = None;
                 self.st.store.last_page = p.key().to_string();
                 self.set_timer(Timer::Save, 800);
             } else {
@@ -2832,6 +2645,7 @@ impl App {
     }
 
     fn focus_text(&mut self) {
+        window::sync_ime(self.input.ime_enabled, self.input.caret_rect);
         if self.text_focus {
             return;
         }
@@ -2840,7 +2654,8 @@ impl App {
     }
 
     fn blur_text(&mut self) {
-        self.input.focused = None;
+        self.input.clear_focus();
+        window::sync_ime(false, None);
         if !self.text_focus {
             return;
         }
@@ -2857,27 +2672,13 @@ impl App {
             self.adzan.stop();
             self.st.prayer.adzan = false;
         }
-        if a == InlineAction::Hide {
-            // Gone at once, the way a notice leaves when its time is up.
-            if let Some(n) = self.st.notice.as_mut() {
-                n.until = self.st.now;
-            }
-            // A new version's: it doesn't come back.
-            if let Some(u) = self.updater.as_mut() {
-                u.seen(&mut self.st);
-            }
-            return;
-        }
-        if a == InlineAction::WhatsNew && self.st.notice.as_ref().is_some_and(|n| n.icon != Icon::Check) {
-            services::open(&crate::version::notes_url());
-        }
         let st = &mut self.st;
         if st.notice.as_ref().is_none_or(|n| n.icon == Icon::Check) {
             return;
         }
         if a == InlineAction::ShowAmount {
-            // The sum and sender take the subtitle's place for a few seconds.
-            let until = st.now + poni_core::oyenza::SHOWN_S;
+            // The hidden text takes the subtitle's place for a few seconds.
+            let until = st.now + 6.0;
             if let Some(n) = st.notice.as_mut() {
                 if let Some(text) = n.reveal.take() {
                     n.subtitle = text;
@@ -2888,7 +2689,7 @@ impl App {
         }
         match a {
             InlineAction::StartFocus => st.pomodoro.start(st.now),
-            InlineAction::ShowAmount | InlineAction::StopAdzan | InlineAction::Hide | InlineAction::WhatsNew | InlineAction::Open => {}
+            InlineAction::ShowAmount | InlineAction::StopAdzan | InlineAction::Open => {}
         }
         let until = st.now + INLINE_DONE_S;
         if let Some(n) = st.notice.as_mut() {
@@ -2948,9 +2749,10 @@ impl App {
                 Command::RecordStop => services::recorder::stop(),
                 Command::ScriptPaste => {
                     let text = services::clipboard::read_text().map(|t| poni_core::script::clean(&t)).filter(|t| !t.is_empty());
+                    let locale = self.st.locale();
                     match text {
                         Some(text) => pages::script::set_text(&mut self.st, text),
-                        None => pages::script::note(&mut self.st, "Copy your script first"),
+                        None => pages::script::note(&mut self.st, tr(locale, "Copy your script first", "请先复制提词内容")),
                     }
                 }
                 Command::SaveSettings => {
@@ -2985,13 +2787,6 @@ impl App {
                 Command::Collapse => self.collapse(),
                 Command::Play(s) => services::play(s == Sound::Chime),
                 Command::OpenUrl(u) => services::open(&u),
-                Command::Update => self.update_now(),
-                Command::CheckForUpdates => self.check_for_updates(),
-                Command::InstallOnNextStart => {
-                    if let Some(u) = self.updater.as_mut() {
-                        u.install_on_next_start(&mut self.st);
-                    }
-                }
                 Command::WantStats(b) => self.set_stats(b),
                 Command::SetAutostart(on) => {
                     if (services::login::status() == Login::On) != on {
@@ -3004,130 +2799,13 @@ impl App {
                 // Paired phones come to the Mac in a later slice (its Shelf
                 // shows no Pair a phone yet).
                 Command::Pair(_) => {}
-                Command::Oyenza(c) => self.oyenza(c),
                 Command::GetCities(file) => services::cities::fetch(file, self.sink.clone()),
-                Command::Download(c) => self.download_cmd(c),
                 // Notifications is a Windows add-on: a Mac can't read other apps' notifications.
                 Command::Notify(_) => {}
                 Command::OpenSettings => self.show_settings(),
-                Command::Usage(c) => self.usage_cmd(c),
-                Command::Ielts(c) => self.ielts_cmd(c),
-                Command::Notes(c) => self.notes_cmd(c),
             }
         }
         self.sync_phone_offer();
-    }
-
-    // ------------------------------------------------------------ AI usage
-
-    /// The AI tab's worker reads while the tab is on screen, or every few
-    /// minutes for the person who switched on its heads-up notices; both rest
-    /// while nobody can see the screen, the notices also on Low Power Mode.
-    /// Its thread starts the first time either wants it.
-    fn set_usage_watch(&mut self) {
-        let here = !(self.away.0 || self.away.1);
-        let open = here && self.mode == Mode::Expanded(PageKind::Ai);
-        // A keychain read may bring up macOS's prompt only while the tab is
-        // on screen; what it read stays while the notices are switched on,
-        // resting or not, so they go on once someone is back
-        // (services::keychain). Told before the worker; nothing while it
-        // stays the same.
-        let notices = self.st.settings.usage.notices && self.st.ai_usage_on();
-        services::keychain::set_watch(open, notices);
-        // The smoke run shows made-up readings (and checks the keychain on
-        // its own): nothing is read, even from inside a step.
-        if self.smoke_run {
-            return;
-        }
-        let w = services::usage::Watch {
-            open,
-            notices: here && notices && !self.st.power.saver,
-            near_pct: self.st.settings.usage.near_pct,
-            use_24h: self.st.settings.use_24h,
-            hidden: services::usage::picked(&self.st.settings.usage.hidden),
-            added: services::usage::picked(&self.st.settings.usage.added),
-        };
-        // Already told: nothing to do, every frame.
-        if w == self.usage_watch {
-            return;
-        }
-        self.usage_watch = w;
-        if self.usage.is_none() && (w.open || w.notices) {
-            self.start_usage();
-        }
-        if let Some(s) = &self.usage {
-            s.set_watch(w);
-        }
-    }
-
-    fn start_usage(&mut self) {
-        match services::usage::UsageService::start(self.sink.clone()) {
-            Ok(s) => self.usage = Some(s),
-            Err(e) => pwarn!("service usage: unavailable ({e})"),
-        }
-    }
-
-    /// Hide and Show change the AI tab's settings; the rest is its worker's
-    /// (started by the first one if need be).
-    fn usage_cmd(&mut self, c: UsageCmd) {
-        match c {
-            UsageCmd::Hide(id) | UsageCmd::Show(id) => {
-                let u = &mut self.st.settings.usage;
-                u.hidden.retain(|k| k != id.key());
-                u.added.retain(|k| k != id.key());
-                let list = if matches!(c, UsageCmd::Show(_)) { &mut u.added } else { &mut u.hidden };
-                list.push(id.key().into());
-                let before = self.saved_settings.clone();
-                self.settings_changed(&before);
-                self.save_settings();
-            }
-            c => {
-                // The person asked: the keychain may ask macOS again, even after a no.
-                if matches!(c, UsageCmd::Refresh) {
-                    services::keychain::ask_again();
-                }
-                if self.usage.is_none() {
-                    self.start_usage();
-                }
-                if let Some(s) = &self.usage {
-                    s.command(c);
-                }
-            }
-        }
-    }
-
-    /// What the AI tab's worker found goes into `st.usage`. Its heads-up
-    /// notices wait their turn for the island (`tick` puts them up one at a
-    /// time once it is free); the frame `on_event` asks for looks at once.
-    fn on_usage(&mut self, ev: services::usage::UsageEvent) {
-        match ev {
-            services::usage::UsageEvent::Alerts(alerts) => self.st.hold_usage_alerts(alerts),
-            ev => self.st.usage.apply(ev),
-        }
-    }
-
-    // ------------------------------------------------------------ Oyenza
-
-    /// How the Oyenza worker should pace itself: in use (unlocked, displays
-    /// awake) and the power source.
-    fn oyenza_activity(&self) -> services::oyenza::Activity {
-        let p = self.st.power;
-        services::oyenza::Activity {
-            in_use: !self.away.0 && !self.away.1,
-            on_ac: p.on_ac || !p.has_battery,
-            saver: p.saver,
-            watching: self.oyenza_watch,
-            today: self.today_watch,
-            health: self.st.health_on(),
-        }
-    }
-
-    /// The Oyenza page came on screen or went: the worker keeps its list live only meanwhile.
-    fn set_oyenza_watch(&mut self, on: bool) {
-        if on != self.oyenza_watch {
-            self.oyenza_watch = on;
-            self.tell_oyenza_activity();
-        }
     }
 
     /// The Stocks page asks oyenza.trade for prices only while it is on
@@ -3153,274 +2831,6 @@ impl App {
         }
     }
 
-    /// The Today page came on screen or went: the worker asks for the day only meanwhile.
-    fn set_today_watch(&mut self, on: bool) {
-        if on != self.today_watch {
-            self.today_watch = on;
-            self.tell_oyenza_activity();
-        }
-    }
-
-    /// The Health page came on screen: the steps from the phone, now (unless
-    /// just asked for). Never signed in: nothing starts.
-    fn set_health_shown(&mut self, on: bool) {
-        if on != self.health_shown {
-            self.health_shown = on;
-            if let (true, Some(o)) = (on, &self.oyenza) {
-                o.send(OyenzaCmd::RefreshHealth);
-            }
-        }
-    }
-
-    /// The IELTS, Notes, Add-ons or AI page came on screen: whether the account has
-    /// Studio Pro, now (unless just asked). Never signed in: nothing starts.
-    fn set_pro_shown(&mut self, on: bool) {
-        if on != self.pro_shown {
-            self.pro_shown = on;
-            if let (true, Some(o)) = (on, &self.oyenza) {
-                o.send(OyenzaCmd::CheckPro);
-            }
-        }
-    }
-
-    fn tell_oyenza_activity(&self) {
-        if let Some(o) = &self.oyenza {
-            o.set_activity(self.oyenza_activity());
-        }
-    }
-
-    fn start_oyenza(&mut self) {
-        match services::oyenza::OyenzaService::start(self.sink.clone(), self.oyenza_activity()) {
-            Ok(o) => self.oyenza = Some(o),
-            Err(e) => pwarn!("oyenza: unavailable ({e})"),
-        }
-    }
-
-    /// A sign-in, cancel, disconnect, note or undo for the worker (started by the first one).
-    fn oyenza(&mut self, c: OyenzaCmd) {
-        if self.oyenza.is_none() {
-            self.start_oyenza();
-        }
-        if let Some(o) = &self.oyenza {
-            o.send(c);
-        }
-    }
-
-    fn on_oyenza(&mut self, ev: OyenzaEvent) {
-        let now = self.st.now;
-        let link_before = self.st.oyenza.link.clone();
-        let pro_before = self.st.studio_pro() == Some(true);
-        match ev {
-            OyenzaEvent::Restored { account } => {
-                self.st.oyenza.link = OyenzaLink::Connected { account };
-                self.ask_pro();
-            }
-            OyenzaEvent::Connecting { code, url, expires_in_s } => {
-                self.st.oyenza.link = OyenzaLink::Connecting { code, url, until: now + expires_in_s as f64 };
-                // Keep the code on screen while the person goes to oyenza.app.
-                if self.st.oyenza.pinned_before.is_none() {
-                    self.st.oyenza.pinned_before = Some(self.st.pinned);
-                }
-                self.st.pinned = true;
-                self.set_page(PageKind::Oyenza);
-                self.expand();
-            }
-            OyenzaEvent::Connected { account } => {
-                self.end_sign_in();
-                self.st.notify(Icon::Check, palette::GREEN, "Connected to Oyenza", format!("as {account}"), 6.0, Some(NoticeAction::OpenPage(PageKind::Oyenza)));
-                self.st.oyenza.link = OyenzaLink::Connected { account };
-                self.ask_pro();
-                // Signed in from the Today page: back to it, where the day comes in.
-                if std::mem::take(&mut self.st.oyenza.from_today) {
-                    self.st.page = PageKind::Today;
-                    self.expand();
-                }
-            }
-            OyenzaEvent::ConnectFailed(code) => {
-                self.st.oyenza.from_today = false;
-                self.end_sign_in();
-                self.st.oyenza.link = OyenzaLink::Off;
-                let (title, subtitle) = oyenza::connect_failure_text(&code);
-                self.st.notify(Icon::Unlink, palette::ORANGE, title, subtitle, 6.0, None);
-            }
-            OyenzaEvent::ConnectCancelled => {
-                self.st.oyenza.from_today = false;
-                self.end_sign_in();
-                self.st.oyenza.link = OyenzaLink::Off;
-            }
-            OyenzaEvent::Money { arrived } => {
-                let o = &mut self.st.oyenza;
-                o.updated_unix = Some(self.st.unix);
-                let fresh = oyenza::unseen(&mut o.shown, &arrived);
-                if let Some(n) = oyenza::money_notice(&fresh) {
-                    let (icon, color) = match n.flow {
-                        Some(oyenza::Flow::In) => (Icon::MoneyIn, palette::GREEN),
-                        Some(oyenza::Flow::Out) => (Icon::MoneyOut, palette::BLUE),
-                        _ => (Icon::Wallet, palette::BLUE),
-                    };
-                    self.oyenza_notice(icon, color, n.title, n.shown, Some(n.hidden));
-                }
-            }
-            OyenzaEvent::Activity(a) => {
-                let o = &mut self.st.oyenza;
-                o.seen.note(&a.days, now);
-                o.activity = Some(a);
-                o.updated_unix = Some(self.st.unix);
-            }
-            OyenzaEvent::ActivityChecked => self.st.oyenza.updated_unix = Some(self.st.unix),
-            OyenzaEvent::Bills { today, bills } => {
-                let day = if today.is_empty() { self.st.day_key() } else { today };
-                self.st.oyenza.bills = bills;
-                self.st.oyenza.bills_today = day.clone();
-                self.st.oyenza.updated_unix = Some(self.st.unix);
-                self.remind_bills(&day);
-            }
-            OyenzaEvent::Day(day) => {
-                let o = &mut self.st.oyenza;
-                o.agenda = Some(day);
-                o.agenda_unix = Some(self.st.unix);
-                o.agenda_state = crate::state::AgendaState::Ready;
-            }
-            OyenzaEvent::DayUnavailable => {
-                self.st.oyenza.agenda = None;
-                self.st.oyenza.agenda_state = crate::state::AgendaState::Unavailable;
-            }
-            OyenzaEvent::DayFailed => self.st.oyenza.agenda_state = crate::state::AgendaState::Failed,
-            OyenzaEvent::Pro(pro) => self.st.oyenza.pro = Some(pro),
-            // Steps asked for before Health was switched off stay out.
-            OyenzaEvent::Health(next) if self.st.health_on() => {
-                if let Some(steps) = self.st.take_health(next) {
-                    let notice = pages::health::goal_notice(steps, now + oyenza::NOTICE_S);
-                    self.st.show_or_hold(notice, self.fullscreen_hidden);
-                }
-            }
-            OyenzaEvent::Health(_) => {}
-            OyenzaEvent::NoteSaved(saved) => {
-                let o = &mut self.st.oyenza;
-                o.saving = false;
-                o.input.clear();
-                o.error = None;
-                o.saved = Some((saved, now + oyenza::UNDO_S));
-            }
-            OyenzaEvent::NoteFailed { text, code } => {
-                let o = &mut self.st.oyenza;
-                o.saving = false;
-                if o.input.trim().is_empty() {
-                    o.input = text;
-                }
-                o.error = Some(oyenza::note_error_text(&code).into());
-            }
-            OyenzaEvent::Undone => self.st.oyenza.flash = Some(("Taken back".into(), now + 3.0)),
-            OyenzaEvent::UndoFailed(code) => {
-                let line = if code == "too_late" { "Too late to undo here. Change it in oyenza.app" } else { "Couldn't undo. Change it in oyenza.app" };
-                self.st.oyenza.flash = Some((line.into(), now + 5.0));
-            }
-            OyenzaEvent::Disconnected { by_server } => {
-                self.end_sign_in();
-                self.st.oyenza = crate::state::OyenzaState::default();
-                self.st.health = None;
-                // Signed out: an IELTS session ends, and the ladder was the account's.
-                self.ielts_off();
-                let (title, subtitle) =
-                    if by_server { ("Oyenza disconnected", "Sign in again in Settings") } else { ("Disconnected from Oyenza", "Sign in again any time in Settings") };
-                self.st.notify(Icon::Unlink, palette::TEXT_DIM, title, subtitle, 6.0, None);
-            }
-        }
-        // The Oyenza tab came or went: the menu changes with it, and the
-        // window makes room for its page (or no longer has to).
-        if self.st.oyenza.link != link_before {
-            self.refresh_menu();
-            self.layout_surface();
-        }
-        if (self.st.studio_pro() == Some(true)) != pro_before {
-            self.pro_changed();
-        }
-    }
-
-    /// Signed in (at start, or just now) with the Downloader switched on:
-    /// whether the account has Studio Pro, now, so its tab doesn't wait for
-    /// the Add-ons page to open (`pages::addons::pro_wanted`).
-    fn ask_pro(&self) {
-        if let (true, Some(o)) = (pages::addons::pro_wanted(&self.st), &self.oyenza) {
-            o.send(OyenzaCmd::CheckPro);
-        }
-    }
-
-    /// Studio Pro came, or went (the server's word, or signing out): the
-    /// Downloader's downloads stop as it goes, and its files come with it
-    /// (`AddonService::set_pro`). Its tab follows by itself (`downloader_on`),
-    /// and its page on screen leaves for Add-ons (`tick`).
-    fn pro_changed(&mut self) {
-        let pro = self.st.studio_pro() == Some(true);
-        if !pro {
-            self.downloads_off();
-        }
-        if let Some(a) = self.addons.as_ref() {
-            a.set_pro(pro);
-        }
-    }
-
-    /// The code is gone (signed in, refused, cancelled): the island stops
-    /// staying open for it.
-    fn end_sign_in(&mut self) {
-        if let Some(p) = self.st.oyenza.pinned_before.take() {
-            self.st.pinned = p;
-            if !p {
-                self.maybe_schedule_collapse();
-            }
-        }
-    }
-
-    /// A money or bill notice. Its sum waits for Show unless the menu's
-    /// "Show amounts on the island" is on (`hidden` None: nothing to hide).
-    /// While a full-screen app hides the island it waits, and shows when the
-    /// island is back if it isn't old by then.
-    fn oyenza_notice(&mut self, icon: Icon, color: Color, title: String, shown: String, hidden: Option<String>) {
-        let now = self.st.now;
-        let hide = hidden.is_some() && !self.st.settings.oyenza_show_amounts;
-        let notice = Notice {
-            icon,
-            color,
-            title,
-            title_dim: String::new(),
-            subtitle: if hide { hidden.unwrap_or_default() } else { shown.clone() },
-            until: now + oyenza::NOTICE_S,
-            action: Some(NoticeAction::OpenPage(PageKind::Oyenza)),
-            inline: hide.then_some(InlineAction::ShowAmount),
-            reveal: hide.then_some(shown),
-        };
-        if self.fullscreen_hidden {
-            self.st.oyenza.held = Some((notice, now));
-        } else {
-            self.st.notice = Some(notice);
-        }
-    }
-
-    fn show_held_notice(&mut self, now: f64) {
-        if let Some((mut n, at)) = self.st.oyenza.held.take() {
-            if now - at <= oyenza::HELD_MAX_S {
-                n.until = now + oyenza::NOTICE_S;
-                self.st.notice = Some(n);
-            }
-        }
-    }
-
-    /// One reminder per bill, the day before it (or on the day, if the Mac was
-    /// off), from the morning on; the rest come with the next look.
-    fn remind_bills(&mut self, today: &str) {
-        let st = &mut self.st;
-        oyenza::prune_noticed(&mut st.store.oyenza_noticed, today);
-        if st.local.hour < oyenza::BILL_HOUR {
-            return;
-        }
-        let Some(b) = oyenza::bills_to_remind(&st.oyenza.bills, today, &st.store.oyenza_noticed).first().map(|b| (*b).clone()) else { return };
-        st.store.oyenza_noticed.push(oyenza::notice_key(&b));
-        st.save();
-        let (shown, hidden) = oyenza::bill_subtitles(&b);
-        let icon = if b.is_card() { Icon::Card } else { Icon::Calendar };
-        self.oyenza_notice(icon, palette::ORANGE, oyenza::bill_title(&b, today), shown, hidden);
-    }
-
     // ------------------------------------------------------------ phone drop
 
     /// The QR code waits for a phone, or a phone waits for an answer (Shelf
@@ -3438,12 +2848,17 @@ impl App {
                     svc.answer(id, accept);
                 }
                 let until = self.st.now + pages::shelf::PHONE_OUTCOME_S;
+                let locale = self.st.locale();
                 if let Some(pd) = self.st.phone.as_mut() {
                     if let Some(a) = pd.ask.take_if(|a| a.id == id) {
                         if accept {
                             pd.transfer = Some(PhoneTransfer { id, from: a.from, file: 0, files: a.files.len(), done: 0, total: a.total });
                         } else {
-                            pd.outcome = Some((format!("Declined {} from {}", files_label(a.files.len()), a.from), false, until));
+                            let msg = match locale {
+                                Locale::En => format!("Declined {} from {}", files_label_for(a.files.len(), locale), a.from),
+                                Locale::ZhCn => format!("已拒绝来自 {} 的 {}", a.from, files_label_for(a.files.len(), locale)),
+                            };
+                            pd.outcome = Some((msg, false, until));
                         }
                     }
                 }
@@ -3508,6 +2923,7 @@ impl App {
     fn on_phone(&mut self, e: PhoneEvent) {
         let now = self.st.now;
         let until = now + pages::shelf::PHONE_OUTCOME_S;
+        let locale = self.st.locale();
         let Some(pd) = self.st.phone.as_mut() else { return };
         match e {
             PhoneEvent::Visit { from } => {
@@ -3526,7 +2942,11 @@ impl App {
             }
             PhoneEvent::AskEnded { id } => {
                 if let Some(a) = pd.ask.take_if(|a| a.id == id) {
-                    pd.outcome = Some((format!("{} stopped waiting", a.from), false, until));
+                    let msg = match locale {
+                        Locale::En => format!("{} stopped waiting", a.from),
+                        Locale::ZhCn => format!("{} 已取消发送", a.from),
+                    };
+                    pd.outcome = Some((msg, false, until));
                 }
                 self.maybe_schedule_collapse();
             }
@@ -3538,14 +2958,17 @@ impl App {
                     t.total = total;
                 }
                 _ => {
-                    let from = pd.visitor.clone().unwrap_or_else(|| "Phone".into());
+                    let from = pd.visitor.clone().unwrap_or_else(|| tr(locale, "Phone", "手机").into());
                     pd.transfer = Some(PhoneTransfer { id, from, file, files, done, total });
                 }
             },
             PhoneEvent::Received { from, paths, .. } => {
                 pd.transfer = None;
                 let n = paths.len();
-                let title = format!("{} from {from} {} on the Shelf", files_label(n), if n == 1 { "is" } else { "are" });
+                let title = match locale {
+                    Locale::En => format!("{} from {from} {} on the Shelf", files_label_for(n, locale), if n == 1 { "is" } else { "are" }),
+                    Locale::ZhCn => format!("来自 {from} 的 {} 已放入暂存架", files_label_for(n, locale)),
+                };
                 pd.outcome = Some((title.clone(), true, until));
                 let added: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
                 self.st.store.shelf.add_paths(&added, self.st.unix);
@@ -3555,14 +2978,25 @@ impl App {
                 self.st.save();
                 pinfo!("phone drop: {} from {from}", files_label(n));
                 if !self.expanded {
-                    self.st.notify(Icon::Phone, palette::GREEN, title, "Open the Shelf to see them", 6.0, Some(NoticeAction::OpenPage(PageKind::Shelf)));
+                    self.st.notify(
+                        Icon::Phone,
+                        palette::GREEN,
+                        title,
+                        tr(locale, "Open the Shelf to see them", "打开暂存架查看"),
+                        6.0,
+                        Some(NoticeAction::OpenPage(PageKind::Shelf)),
+                    );
                 }
                 self.st.chime();
                 self.maybe_schedule_collapse();
             }
             PhoneEvent::Failed { from, reason, detail, .. } => {
                 pd.transfer = None;
-                pd.outcome = Some((format!("Nothing kept from {from}. {reason}."), false, until));
+                let msg = match locale {
+                    Locale::En => format!("Nothing kept from {from}. {reason}."),
+                    Locale::ZhCn => format!("未保存来自 {from} 的文件：{reason}"),
+                };
+                pd.outcome = Some((msg, false, until));
                 pwarn!("phone drop: transfer from {from} failed: {reason} {detail}");
                 self.maybe_schedule_collapse();
             }
@@ -3588,16 +3022,6 @@ impl App {
             if !self.expanded && now >= n.until {
                 self.st.notice = None;
             }
-        }
-        // A new version's notice (or "Updated to") waits for the island to be free.
-        let free = !(self.away.0 || self.away.1) && !self.expanded && self.st.notice.is_none();
-        if self.updater.as_mut().is_some_and(|u| u.announce(&mut self.st, free)) {
-            self.request_frame();
-        }
-        // The AI tab's heads-up notices wait the same way, one at a time, and
-        // while a full-screen app hides the island.
-        if self.st.show_usage_notice(free && !self.fullscreen_hidden, self.expanded && self.st.page == PageKind::Ai) {
-            self.request_frame();
         }
         if let Some(ended) = self.st.pomodoro.tick(now) {
             pages::focus::on_phase_ended(&mut self.st, ended);
@@ -3625,22 +3049,14 @@ impl App {
         if self.last_call.tick(&mut self.st, here) {
             self.request_frame();
         }
-        self.ielts_tick();
-        self.notes_tick();
         self.check_recorder_alive(false);
-        // Prayer times, System, Health, Stocks, Screen recorder, AI usage, IELTS
-        // or Downloader switched off: its tab is gone.
+        // Prayer times, System, Stocks, Caffeine or Screen recorder switched off: its tab is gone.
         let gone = match self.st.page {
             PageKind::Prayer => !self.st.prayer_on(),
             PageKind::System => !self.st.system_on(),
-            PageKind::Health => !self.st.health_on(),
             PageKind::Stocks => !self.st.stocks_on(),
             PageKind::Caffeine => !self.st.caffeine_on(),
             PageKind::Record => !self.st.record_on(),
-            PageKind::Ielts => !self.st.ielts_on(),
-            PageKind::Downloads => !self.st.downloader_on(),
-            PageKind::Notes => !self.st.notes_on(),
-            PageKind::Ai => !self.st.ai_usage_on(),
             _ => false,
         };
         if gone {
@@ -3682,9 +3098,6 @@ impl App {
             self.island.set_target(g, now, new_content);
             self.mode = target_mode;
             retarget = true;
-            if target_mode == Mode::Expanded(PageKind::Downloads) {
-                self.downloads_page_shown();
-            }
         } else {
             let g = self.geom_for(&self.mode);
             if g != self.island.target() {
@@ -3699,15 +3112,10 @@ impl App {
             dt = dt.min(period);
         }
         let dt = dt.clamp(0.0, 0.05) as f32;
-        // Today's tiles need the readings only while they show (signed out it has the sign-in card, signed in the day).
+        // Today's local stat tiles sample once a second while Today is open.
         self.set_stats(self.mode == Mode::Expanded(PageKind::Today) && pages::today::shows_tiles(&self.st));
         self.set_sysmon(self.mode == Mode::Expanded(PageKind::System));
-        self.set_oyenza_watch(self.mode == Mode::Expanded(PageKind::Oyenza));
-        self.set_today_watch(self.mode == Mode::Expanded(PageKind::Today));
-        self.set_health_shown(self.mode == Mode::Expanded(PageKind::Health));
-        self.set_pro_shown(matches!(self.mode, Mode::Expanded(PageKind::Ielts | PageKind::Notes | PageKind::Addons | PageKind::Ai)));
         self.set_stocks_watch();
-        self.set_usage_watch();
         // The Pill theme floats the island below the top edge (below the menu
         // bar for what hangs under a notch).
         self.island.set_floating(self.gap_target(&self.mode));
@@ -3794,7 +3202,7 @@ impl App {
         self.gfx.set_look(look);
         let mut hits = std::mem::take(&mut self.hits);
         hits.clear();
-        let mut body_s = 0.0;
+        let body_s;
         let (repaint, anim, focus, live) = {
             let mut canvas = self.gfx.canvas(ctx);
             let body_started = started.map(|_| std::time::Instant::now());
@@ -3889,6 +3297,7 @@ impl App {
                 }
             }
         }
+        window::sync_ime(self.input.ime_enabled && self.input.focused.is_some(), self.input.caret_rect);
         self.input.end_frame();
         self.drawn = Drawn { repaint, anim, focus, live };
     }
@@ -4286,83 +3695,6 @@ impl App {
                     let _ = c.wait();
                 }
             }
-            // Oyenza sign-in: its worker starts (this home has no key, so it
-            // asks nothing), one POST goes through the Mac's HTTP client the
-            // way signing in sends it, then the island follows what the worker
-            // would report: a code, a week on the page, money in, signing out.
-            "oyenza-post" => {
-                self.st.notice = None;
-                self.collapse();
-                self.start_oyenza();
-                self.smoke_post = Some(smoke_post());
-            }
-            "oyenza-code" => {
-                let url = "https://oyenza.app/connect?code=KPJX-TMNQ".to_string();
-                self.on_oyenza(OyenzaEvent::Connecting { code: "KPJX-TMNQ".into(), url, expires_in_s: 600 });
-            }
-            "oyenza-page" => {
-                let fake = crate::render::fake_oyenza(&self.st, false);
-                self.on_oyenza(OyenzaEvent::Connected { account: "a\u{2022}\u{2022}\u{2022}@example.com".into() });
-                if let Some(a) = fake.activity {
-                    self.on_oyenza(OyenzaEvent::Activity(a));
-                }
-                self.on_oyenza(OyenzaEvent::Bills { today: fake.bills_today, bills: fake.bills });
-                self.st.notice = None;
-                self.set_page(PageKind::Oyenza);
-                self.expand();
-            }
-            "oyenza-money" => {
-                self.collapse();
-                let wallet = Some(poni_core::oyenza::WalletRef { name: "BCA".into(), color: "#0060AF".into() });
-                let arrived = vec![poni_core::oyenza::Arrival {
-                    id: "smoke-1".into(),
-                    kind: "income".into(),
-                    amount: 1_250_000.0,
-                    currency: "IDR".into(),
-                    text: "Rp 1.250.000".into(),
-                    title: "Gaji Oktober".into(),
-                    wallet,
-                    at: String::new(),
-                }];
-                self.on_oyenza(OyenzaEvent::Money { arrived });
-            }
-            "oyenza-off" => {
-                self.st.notice = None;
-                self.on_oyenza(OyenzaEvent::Disconnected { by_server: false });
-                self.oyenza = None;
-            }
-            // The AI tab (its worker never starts in the smoke run: nothing
-            // of this Mac is read), then its keychain reader on test items.
-            "ai-page" => {
-                self.st.notice = None;
-                // AI usage is part of Studio Pro: signed in with it for the AI
-                // steps ("ai-secret" ends them).
-                self.st.oyenza.link = OyenzaLink::Connected { account: "a\u{2022}\u{2022}\u{2022}@example.com".into() };
-                self.st.oyenza.pro = Some(true);
-                let now = self.st.now;
-                pages::usage::picture(&mut self.st, pages::usage::Picture::Plans, now);
-                self.set_page(PageKind::Ai);
-                self.expand();
-            }
-            // With the notices on and a keychain reading in hand (the tab is
-            // open), the Mac locks, then unlocks on the AI tab.
-            "ai-locked" => {
-                self.st.settings.usage.notices = true;
-                // The reader's gate as the island has it again (the keychain
-                // step set its own, and a resting island draws no frame).
-                self.set_usage_watch();
-                if std::env::var_os("PONI_SMOKE_KEYCHAIN").is_some() {
-                    let _ = services::keychain::read(SMOKE_KEYCHAIN.0, Some("plain"));
-                }
-                self.set_away(None, Some(true));
-            }
-            "ai-back" => {
-                self.set_away(None, Some(false));
-                self.set_page(PageKind::Ai);
-                self.expand();
-            }
-            // The last AI step: signed out again for the ones after it.
-            "ai-secret" => self.st.oyenza = Default::default(),
             // macOS's own now playing, as a browser tab reaches it: the
             // stream stops, tools/mac-smoke.sh starts the MediaRemote
             // adapter's test player, and sound (CI's Macs play none) starts
@@ -4521,44 +3853,6 @@ impl App {
                 settings_host::redraw();
             }
             "settings-window-closed" => self.pending.push(Deferred::CloseSettings),
-            // The IELTS coach's voice (services::voice): a short tone as a
-            // 16 kHz WAV, then, when CI passes one, a short mp3 like the
-            // server's, each to its end.
-            "ielts-voice" | "ielts-voice-mp3" => {
-                let file = if name == "ielts-voice" {
-                    let p = paths::data_dir().join("ielts").join("smoke-voice.wav");
-                    smoke_tone_wav(&p, 0.5).map(|()| Some(p)).map_err(|e| e.to_string())
-                } else {
-                    Ok(std::env::var_os("PONI_SMOKE_MP3").map(PathBuf::from))
-                };
-                let started = clock::mono();
-                self.smoke_voice = match file {
-                    Ok(Some(file)) => {
-                        let mut player = services::voice::VoicePlayer::default();
-                        let played = player.play(&file, &self.sink);
-                        Some(SmokeVoice { player, file, started, played, ended: None })
-                    }
-                    Ok(None) => None,
-                    Err(e) => Some(SmokeVoice { player: Default::default(), file: PathBuf::new(), started, played: Err(e), ended: None }),
-                };
-            }
-            // Its microphone (services::mic): whatever this Mac allows (a
-            // microphone or none; macOS's yes, no or a question nobody
-            // answers), start answers at once. The stop step comes after.
-            "ielts-mic" => {
-                self.smoke_voice = None;
-                let out = paths::data_dir().join("ielts").join("smoke-answer.wav");
-                self.smoke_mic = Some(services::mic::Mic::start(&out, &self.sink));
-            }
-            "ielts-mic-stop" => self.smoke_mic_stop = Some(self.smoke_mic_stopped()),
-            // Meeting notes' recording (services::notes with capture.rs): the
-            // microphone and the Mac's own sound through a Core Audio tap, for
-            // two seconds, whatever this Mac allows; the stop step follows.
-            "notes-capture" => {
-                let started = self.st.local;
-                self.smoke_notes = Some(services::notes::Recording::start(&paths::notes_audio_dir(), &started, &self.sink));
-            }
-            "notes-capture-stop" => self.smoke_notes_stop = Some(self.smoke_notes_stopped()),
             "menu" => {
                 // The pointer from notch-pill-ear leaves.
                 self.leave();
@@ -4633,18 +3927,9 @@ impl App {
             "fullscreen-hide" => self.fullscreen_hidden || waited > 12.0,
             "fullscreen-stay" => (!self.fullscreen_hidden && window::is_shown() && waited > 1.0) || waited > 6.0,
             "fullscreen-back" => (!self.front_full_screen && !self.fullscreen_hidden && window::is_shown() && waited > 1.0) || waited > 8.0,
-            "oyenza-code" | "oyenza-page" => (self.expanded && self.st.page == PageKind::Oyenza && waited > 0.6) || waited > 4.0,
-            "oyenza-money" => self.st.notice.is_some() || waited > 4.0,
-            "ai-page" | "ai-back" => (self.expanded && self.st.page == PageKind::Ai && waited > 0.6) || waited > 4.0,
             "now-playing" => self.st.media.as_ref().is_some_and(|m| m.title == SMOKE_SERVICE_TRACK) || std::env::var_os("PONI_SMOKE_NOW_PLAYING").is_none() || waited > 15.0,
             "now-playing-browser" => self.st.media.as_ref().is_some_and(|m| m.title == SMOKE_BROWSER_TRACK) || std::env::var_os("PONI_SMOKE_BROWSER").is_none() || waited > 25.0,
             "menu" => waited > 1.0,
-            // The line plays to its end (half a second).
-            "ielts-voice" | "ielts-voice-mp3" => self.smoke_voice.as_ref().is_none_or(|v| v.ended.is_some() || v.played.is_err()) || waited > 5.0,
-            // A second and a half of whatever the microphone hears.
-            "ielts-mic" => waited > 1.5,
-            // Two seconds of a meeting.
-            "notes-capture" => waited > 2.0,
             "settings-window" | "settings-window-light" => (settings_host::is_open() && waited > 0.8) || waited > 5.0,
             "settings-window-closed" => !settings_host::is_open() || waited > 3.0,
             "record-check" => self.mode == Mode::Activity(activities::Activity::Recording) || waited > 5.0,
@@ -5160,66 +4445,6 @@ impl App {
                 let ok = !self.front_full_screen && !self.fullscreen_hidden && window::is_shown();
                 Some(("fullscreen-back", ok, format!("full-screen app in front: {}; island on the screen: {}", self.front_full_screen, window::is_shown())))
             }
-            "oyenza-post" => {
-                let (ok, d) = self.smoke_post.clone().unwrap_or((false, "not run".into()));
-                Some(("oyenza-post", ok && self.oyenza.is_some(), format!("worker {}; {d}", if self.oyenza.is_some() { "running" } else { "not started" })))
-            }
-            "oyenza-code" => {
-                let code = matches!(&self.st.oyenza.link, OyenzaLink::Connecting { code, .. } if code == "KPJX-TMNQ");
-                let ok = code && self.st.pinned && self.st.page == PageKind::Oyenza && pages::tabs(&self.st).contains(&PageKind::Oyenza);
-                Some(("oyenza-code", ok, format!("code shown: {code}; island kept open: {}; page {:?}", self.st.pinned, self.st.page)))
-            }
-            "oyenza-page" => {
-                let o = &self.st.oyenza;
-                let rows = o.activity.as_ref().map_or(0, |a| a.days.iter().map(|d| d.rows.len()).sum::<usize>());
-                let ok = matches!(o.link, OyenzaLink::Connected { .. }) && rows > 0 && !o.bills.is_empty() && self.st.oyenza.pinned_before.is_none();
-                Some(("oyenza-page", ok, format!("{:?}; {rows} transactions, {} bills; island no longer held open: {}", o.link, o.bills.len(), o.pinned_before.is_none())))
-            }
-            "oyenza-money" => {
-                let n = self.st.notice.as_ref();
-                let ok = n.is_some_and(|n| n.title == "Money in \u{b7} BCA" && n.inline == Some(InlineAction::ShowAmount) && n.reveal.is_some());
-                Some(("oyenza-money", ok, format!("notice: {:?} / {:?}, sum held back for Show: {}", n.map(|n| &n.title), n.map(|n| &n.subtitle), n.is_some_and(|n| n.reveal.is_some()))))
-            }
-            "ai-page" => {
-                let tab = pages::tabs(&self.st).contains(&PageKind::Ai);
-                let asked = services::keychain::asked();
-                let ok = tab && self.expanded && self.st.page == PageKind::Ai && self.usage.is_none() && asked == 0;
-                let worker = if self.usage.is_none() { "not started" } else { "running" };
-                Some(("ai-page", ok, format!("AI tab: {tab}; page {:?}; worker {worker}; keychain asked {asked} times", self.st.page)))
-            }
-            "ai-keychain" => {
-                let (ok, d) = smoke_keychain();
-                Some(("keychain", ok, d))
-            }
-            // Locked, the notices rest, but what the keychain read stays for
-            // when someone is back; macOS is asked nothing meanwhile.
-            "ai-locked" => {
-                let (ask, keep) = services::keychain::watching();
-                let before = services::keychain::asked();
-                let read = services::keychain::read(SMOKE_KEYCHAIN.0, Some("plain"));
-                let asked = services::keychain::asked() - before;
-                let kept = std::env::var_os("PONI_SMOKE_KEYCHAIN").is_none() || read == studio_usage::Got::Text(SMOKE_KEYCHAIN.1.into());
-                let ok = self.away.1 && !ask && keep && kept && asked == 0;
-                Some(("keychain-locked", ok, format!("locked, notices on: may ask macOS {ask}, keeps what it read {keep}; a read now: {read:?}, macOS asked {asked} times")))
-            }
-            "ai-back" => {
-                let (ask, keep) = services::keychain::watching();
-                services::keychain::ask_again();
-                // Locking and unlocking went through set_usage_watch: still no worker.
-                let ok = !self.away.1 && self.mode == Mode::Expanded(PageKind::Ai) && ask && keep && self.usage.is_none();
-                let worker = if self.usage.is_none() { "not started" } else { "running" };
-                Some(("keychain-back", ok, format!("unlocked, on the AI tab: may ask macOS {ask}, keeps what it read {keep}; worker {worker}")))
-            }
-            "ai-secret" => {
-                let (ok, d) = smoke_secret();
-                Some(("secret-backups", ok, d))
-            }
-            "oyenza-off" => {
-                // Signed out, the tab stays: it is where to sign in again.
-                let tab = pages::tabs(&self.st).contains(&PageKind::Oyenza);
-                let ok = self.st.oyenza.link == OyenzaLink::Off && tab;
-                Some(("oyenza-off", ok, format!("{:?}; Oyenza tab: {tab}", self.st.oyenza.link)))
-            }
             "ja-off" => {
                 let status = self.st.addon(JAPANESE_READINGS.id);
                 let gone = !ja_folder().exists();
@@ -5227,275 +4452,8 @@ impl App {
                 let d = format!("{status:?}; files {}; downloader {}", if gone { "deleted" } else { "still there" }, if self.addons.is_none() { "stopped" } else { "still running" });
                 Some(("ja-readings-off", ok, d))
             }
-            "ielts-voice" | "ielts-voice-mp3" => {
-                let check = if name == "ielts-voice" { "ielts-voice-wav" } else { "ielts-voice-mp3" };
-                let Some(v) = &self.smoke_voice else { return Some((check, true, "skipped: no mp3 on this run".into())) };
-                let ended = v.ended.map_or("never".to_string(), |t| format!("after {:.2} s", t - v.started));
-                let ok = v.played.is_ok() && v.ended.is_some() && !v.player.playing();
-                Some((check, ok, format!("{}: play {:?}, VoiceEnded {ended}", v.file.display(), v.played)))
-            }
-            "ielts-mic" => {
-                use services::mic::MicError;
-                let (ok, gave) = match &self.smoke_mic {
-                    Some(Ok(mic)) => (true, format!("Ok ({mic:?}, level {:.3})", mic.level())),
-                    Some(Err(MicError::NoDevice)) => (true, "NoDevice (no microphone on this Mac)".to_string()),
-                    Some(Err(MicError::Denied)) => (true, "Denied (macOS says no)".to_string()),
-                    Some(Err(MicError::Failed(e))) => (false, format!("Failed: {e}")),
-                    None => (false, "nothing".to_string()),
-                };
-                Some(("ielts-mic-start", ok, format!("Mic::start gave {gave}")))
-            }
-            "ielts-mic-stop" => {
-                let (ok, d) = self.smoke_mic_stop.clone().unwrap_or((false, "not run".into()));
-                Some(("ielts-mic-stop", ok, d))
-            }
-            "notes-capture-stop" => {
-                let (ok, d) = self.smoke_notes_stop.clone().unwrap_or((false, "not run".into()));
-                Some(("notes-capture", ok, d))
-            }
             _ => None,
         }
-    }
-
-    /// The microphone's stop step: what `Mic::stop` gave, and whether that's
-    /// right for what `start` gave.
-    fn smoke_mic_stopped(&mut self) -> (bool, String) {
-        match self.smoke_mic.take() {
-            Some(Ok(mic)) => {
-                let was = format!("{mic:?}");
-                match mic.stop() {
-                    Ok((path, secs)) => match smoke_wav_format(&path) {
-                        Some((rate, channels, bits, at, bytes)) => {
-                            let ok = rate == 16_000 && channels == 1 && bits == 16 && secs > 1.0 && bytes >= 32_000;
-                            (ok, format!("{secs:.2} s in {}: {rate} Hz, {channels} channel(s), {bits}-bit, {bytes} bytes of samples from byte {at}", path.display()))
-                        }
-                        None => (false, format!("{secs:.2} s, but {} isn't a WAV file", path.display())),
-                    },
-                    // macOS's question still up (nobody answers it on CI), or
-                    // the person said no meanwhile: nothing was recorded.
-                    Err(e) if was == "asking macOS" || was == "turned down" => (true, format!("{e:?} (it was {was})")),
-                    Err(e) => (false, format!("{e:?} (it was {was})")),
-                }
-            }
-            Some(Err(e)) => (true, format!("nothing to stop: start gave {e:?}")),
-            None => (false, "Mic::start didn't run".into()),
-        }
-    }
-
-    /// Meeting notes' stop step: a recording that started stops into WAV
-    /// parts of 16 kHz mono; one that couldn't start says why. Either is
-    /// fine on a runner (no microphone, nobody to answer macOS's questions);
-    /// what fails is a crash, a hang, or parts in the wrong format.
-    fn smoke_notes_stopped(&mut self) -> (bool, String) {
-        match self.smoke_notes.take() {
-            Some(Ok((rec, mic, pc))) => {
-                let (lm, lp) = rec.levels();
-                match rec.stop() {
-                    Ok(take) => {
-                        let formats: Vec<_> = take.parts.iter().map(|p| smoke_wav_format(p).map(|(r, c, b, _, n)| (r, c, b, n))).collect();
-                        let ok = formats.iter().all(|f| matches!(f, Some((16_000, 1, 16, _))));
-                        let _ = std::fs::remove_dir_all(&take.dir);
-                        (ok, format!("microphone {mic}, the Mac's sound {pc}; levels {lm:.3}/{lp:.3}; {:.2} s in {} part(s) {formats:?}", take.secs, take.parts.len()))
-                    }
-                    Err(issue) => (true, format!("microphone {mic}, the Mac's sound {pc}; stop gave {issue:?}")),
-                }
-            }
-            // No microphone, or macOS saying no, is the runner's business; a
-            // recording that fails to start (a source hanging) is ours.
-            Some(Err(issue)) => (issue != poni_core::notes::CaptureIssue::Failed, format!("no recording: {issue:?}")),
-            None => (false, "Recording::start didn't run".into()),
-        }
-    }
-}
-
-/// The IELTS coach's voice step: the player, its file, when the line
-/// started, what `play` said and when `AppEvent::VoiceEnded` came.
-struct SmokeVoice {
-    player: services::voice::VoicePlayer,
-    file: PathBuf,
-    started: f64,
-    played: Result<(), String>,
-    ended: Option<f64>,
-}
-
-/// The voice step's line: a quiet 440 Hz tone, `secs` long, as a 16 kHz mono
-/// 16-bit WAV (the microphone's format too).
-fn smoke_tone_wav(path: &std::path::Path, secs: f32) -> std::io::Result<()> {
-    let n = (16_000.0 * secs) as u32;
-    let mut b = Vec::with_capacity(44 + 2 * n as usize);
-    b.extend_from_slice(b"RIFF");
-    b.extend_from_slice(&(36 + 2 * n).to_le_bytes());
-    b.extend_from_slice(b"WAVEfmt ");
-    b.extend_from_slice(&16u32.to_le_bytes());
-    b.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    b.extend_from_slice(&1u16.to_le_bytes()); // mono
-    b.extend_from_slice(&16_000u32.to_le_bytes());
-    b.extend_from_slice(&32_000u32.to_le_bytes()); // bytes a second
-    b.extend_from_slice(&2u16.to_le_bytes()); // bytes a frame
-    b.extend_from_slice(&16u16.to_le_bytes()); // bits
-    b.extend_from_slice(b"data");
-    b.extend_from_slice(&(2 * n).to_le_bytes());
-    for i in 0..n {
-        let s = (i as f32 / 16_000.0 * 440.0 * std::f32::consts::TAU).sin() * 0.1 * i16::MAX as f32;
-        b.extend_from_slice(&(s as i16).to_le_bytes());
-    }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(path, b)
-}
-
-/// A WAV file's rate, channels, bits, and where its samples start and how
-/// many bytes they take (chunks such as Apple's FLLR padding skipped).
-fn smoke_wav_format(path: &std::path::Path) -> Option<(u32, u16, u16, usize, usize)> {
-    let b = std::fs::read(path).ok()?;
-    if b.get(0..4)? != b"RIFF" || b.get(8..12)? != b"WAVE" {
-        return None;
-    }
-    let u16_at = |i: usize| Some(u16::from_le_bytes(b.get(i..i + 2)?.try_into().ok()?));
-    let u32_at = |i: usize| Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?));
-    let (mut at, mut fmt) = (12, None);
-    while at + 8 <= b.len() {
-        let (id, len) = (&b[at..at + 4], u32_at(at + 4)? as usize);
-        if id == b"fmt " {
-            fmt = Some((u32_at(at + 12)?, u16_at(at + 10)?, u16_at(at + 22)?));
-        } else if id == b"data" {
-            let (rate, channels, bits) = fmt?;
-            return Some((rate, channels, bits, at + 8, len.min(b.len() - at - 8)));
-        }
-        at += 8 + len + (len & 1);
-    }
-    None
-}
-
-/// The keychain items tools/mac-smoke.sh adds for the AI tab's reader: their
-/// service, and the passwords of the accounts "plain" and "accent" (an accent
-/// and a line break, which `security` prints as hex). "absent" is never added.
-const SMOKE_KEYCHAIN: (&str, &str, &str) = ("Oyenza Studio smoke", "{\"claudeAiOauth\":{\"accessToken\":\"test-token\"}}", "caf\u{e9}\nnext");
-
-/// The smoke test of the AI tab's keychain reader (`services::keychain`) on
-/// the items above, with the tab closed, open, then closed with the notices
-/// on and with nothing watching: whether each read gave what it should and
-/// how often macOS was asked. The worker never runs in the smoke run, so the
-/// reader's gate is this test's alone.
-fn smoke_keychain() -> (bool, String) {
-    use studio_usage::Got;
-    use services::keychain as k;
-    if std::env::var_os("PONI_SMOKE_KEYCHAIN").is_none() {
-        return (true, "skipped: no test items in the keychain".into());
-    }
-    let (svc, plain, accent) = SMOKE_KEYCHAIN;
-    let text = |s: &str| Got::Text(s.to_string());
-    k::set_watch(false, false);
-    k::ask_again();
-    let before = k::asked();
-    let asked = || k::asked() - before;
-    // Closed and never read: nothing, and macOS isn't asked.
-    let closed = k::read(svc, Some("plain"));
-    let closed_ok = closed == Got::Missing && asked() == 0;
-    k::set_watch(true, false);
-    let t = std::time::Instant::now();
-    let open = [k::read(svc, Some("plain")), k::read(svc, Some("accent")), k::read(svc, Some("absent"))];
-    let ms = t.elapsed().as_millis();
-    let open_ok = open == [text(plain), text(accent), Got::Missing] && asked() == 3;
-    // Once an opening: the next read is the one kept.
-    let again = k::read(svc, Some("plain"));
-    let again_ok = again == text(plain) && asked() == 3;
-    // Closed with the notices on: what was read while it was open.
-    k::set_watch(false, true);
-    let notices = k::read(svc, Some("plain"));
-    let notices_ok = notices == text(plain) && asked() == 3;
-    // Nobody watching: forgotten.
-    k::set_watch(false, false);
-    let gone = k::read(svc, Some("plain"));
-    let gone_ok = gone == Got::Missing && asked() == 3;
-    k::ask_again();
-    let ok = closed_ok && open_ok && again_ok && notices_ok && gone_ok;
-    // Got's Debug shows a text's length, never the text.
-    let d = format!("tab closed: {closed:?}; open: {open:?} in {ms} ms; again: {again:?}; notices only: {notices:?}; nobody watching: {gone:?}; macOS asked {} times", asked());
-    (ok, d)
-}
-
-/// The smoke test of a key saved the way the AI tab saves one (into this
-/// run's own home): it reads back, and Time Machine leaves it out (tmutil's
-/// own answer, and the attribute that says so).
-fn smoke_secret() -> (bool, String) {
-    let path = paths::usage_key_path("smoke-test");
-    if let Err(e) = services::secret::save(&path, "test-key") {
-        return (false, format!("not saved: {e}"));
-    }
-    let out = |cmd: &str, args: &[&std::ffi::OsStr]| {
-        std::process::Command::new(cmd).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
-    };
-    let tm = out("/usr/bin/tmutil", &["isexcluded".as_ref(), path.as_os_str()]);
-    let attr = out("/usr/bin/xattr", &[path.as_os_str()]).contains("com.apple.metadata:com_apple_backup_excludeItem");
-    let back = services::secret::load(&path);
-    let _ = services::secret::delete(&path);
-    let verdict = if tm.contains("[Excluded]") {
-        "excluded"
-    } else if tm.contains("[Included]") {
-        "included"
-    } else {
-        "no answer"
-    };
-    let ok = attr && verdict != "included" && back.as_deref() == Some("test-key");
-    (ok, format!("tmutil: {verdict}; exclusion attribute: {}; read back: {}", if attr { "set" } else { "missing" }, back.is_some()))
-}
-
-/// The smoke test: one POST with a JSON body and a key through the Mac's
-/// HTTP client (what signing in to Oyenza and saving a spend send), to a
-/// listener of its own on this Mac. Whether it arrived whole and its answer
-/// came back, and what happened.
-fn smoke_post() -> (bool, String) {
-    use std::io::{Read, Write};
-    use std::time::{Duration, Instant};
-    let listener = match std::net::TcpListener::bind("127.0.0.1:0") {
-        Ok(l) => l,
-        Err(e) => return (false, format!("no listener ({e})")),
-    };
-    let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
-    let _ = listener.set_nonblocking(true);
-    let server = std::thread::spawn(move || -> String {
-        let deadline = Instant::now() + Duration::from_secs(6);
-        let mut conn = None;
-        while conn.is_none() && Instant::now() < deadline {
-            match listener.accept() {
-                Ok((c, _)) => conn = Some(c),
-                Err(_) => std::thread::sleep(Duration::from_millis(20)),
-            }
-        }
-        let Some(mut c) = conn else { return String::new() };
-        let _ = c.set_nonblocking(false);
-        let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut buf = Vec::new();
-        let mut chunk = [0u8; 4096];
-        // The headers, then as much body as Content-Length says.
-        loop {
-            match c.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => buf.extend_from_slice(&chunk[..n]),
-            }
-            let text = String::from_utf8_lossy(&buf).into_owned();
-            if let Some(end) = text.find("\r\n\r\n") {
-                let len = text.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
-                if buf.len() >= end + 4 + len {
-                    break;
-                }
-            }
-        }
-        let body = "{\"ok\":true}";
-        let _ = c.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
-        String::from_utf8_lossy(&buf).into_owned()
-    });
-    let json = "{\"app\":\"poni\",\"name\":\"Smoke Mac\"}";
-    let answer = services::http::Client::new("OyenzaStudio smoke").and_then(|c| {
-        c.send(services::http::Method::Post, &format!("http://127.0.0.1:{port}/connect/start"), &[("Authorization", "Bearer oyzd_smoke")], Some(json), Duration::from_secs(5))
-    });
-    let seen = server.join().unwrap_or_default();
-    let arrived = seen.starts_with("POST /connect/start ") && seen.contains("Bearer oyzd_smoke") && seen.to_ascii_lowercase().contains("content-type: application/json") && seen.ends_with(json);
-    match answer {
-        Ok(r) => (arrived && r.status == 200 && r.body.contains("\"ok\":true"), format!("request arrived whole: {arrived}; answer {} {}", r.status, r.body)),
-        Err(e) => (false, format!("request arrived whole: {arrived}; no answer ({e})")),
     }
 }
 
@@ -5651,7 +4609,14 @@ fn smoke_shelf_files() -> Vec<String> {
 }
 
 fn files_label(n: usize) -> String {
-    format!("{n} {}", if n == 1 { "file" } else { "files" })
+    files_label_for(n, Locale::En)
+}
+
+fn files_label_for(n: usize, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{n} {}", if n == 1 { "file" } else { "files" }),
+        Locale::ZhCn => format!("{n} 个文件"),
+    }
 }
 
 /// Name of a morph for the motion log.
@@ -5710,7 +4675,7 @@ pub fn draw_content(
 
 // ---------------------------------------------------------------- smoke test bookkeeping
 
-const SMOKE_STEPS: [&str; 90] = [
+const SMOKE_STEPS: [&str; 74] = [
     "idle",
     "hover",
     "open-focus",
@@ -5773,16 +4738,6 @@ const SMOKE_STEPS: [&str; 90] = [
     "fullscreen-hide",
     "fullscreen-stay",
     "fullscreen-back",
-    "oyenza-post",
-    "oyenza-code",
-    "oyenza-page",
-    "oyenza-money",
-    "oyenza-off",
-    "ai-page",
-    "ai-keychain",
-    "ai-locked",
-    "ai-back",
-    "ai-secret",
     "now-playing-start",
     "now-playing",
     "now-playing-browser-start",
@@ -5794,12 +4749,6 @@ const SMOKE_STEPS: [&str; 90] = [
     "settings-window",
     "settings-window-light",
     "settings-window-closed",
-    "ielts-voice",
-    "ielts-voice-mp3",
-    "ielts-mic",
-    "ielts-mic-stop",
-    "notes-capture",
-    "notes-capture-stop",
     "menu",
 ];
 /// The track CI announces as Spotify's own notification would.
@@ -5871,15 +4820,3 @@ impl Smoke {
         let _ = std::fs::write(self.dir.join("report.json"), out);
     }
 }
-
-// The Downloads page's commands and yt-dlp's reports.
-#[path = "app_downloads.rs"]
-mod downloads;
-
-// The IELTS coach's page, worker, microphone and voice.
-#[path = "app_ielts.rs"]
-mod ielts;
-
-// Meeting notes: the recording and the handing over.
-#[path = "app_notes.rs"]
-mod notes;

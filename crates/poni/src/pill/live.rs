@@ -14,7 +14,7 @@
 //! existing one-shot wakes (the timer's second, the minute), the readout
 //! when a reading arrives and the downloads as yt-dlp reports.
 
-use crate::activities::{count_chip, download_many, download_pct, download_view, draw_prayer_ok, prayer_countdown, Activity, DownloadView, PRAYER_OK_ROOM};
+use crate::activities::{draw_prayer_ok, prayer_countdown, Activity, PRAYER_OK_ROOM};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::island::Geom;
@@ -23,6 +23,7 @@ use crate::ui::Ui;
 use poni_core::datetime::fmt_countdown;
 use poni_core::frames::fmt_fps;
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::Locale;
 use poni_core::pomodoro::Phase;
 use poni_core::prayer::Prayer;
 use poni_core::svgpath::Seg;
@@ -72,13 +73,6 @@ const DIVIDER_H: f32 = 14.0;
 /// DIP of type size (Segoe UI and SF are both about 0.4): smaller words move
 /// down by the difference, so the readout reads along one baseline.
 const BASELINE_K: f32 = 0.4;
-/// Downloads, in the timer's place: the arrow's box where the ring sits
-/// (its lines fill about 11 x 12 of it, at a 1.5 DIP stroke), and the
-/// count's chip 6 past the arrow. The timer's widths, the long one while
-/// the count shows.
-const DOWNLOAD_GLYPH: f32 = 18.0;
-const COUNT_H: f32 = 18.0;
-const COUNT_X: f32 = 12.0;
 
 fn capsule(w: f32) -> Geom {
     Geom::new(w, H, H / 2.0)
@@ -86,8 +80,7 @@ fn capsule(w: f32) -> Geom {
 
 pub fn geom(a: Activity, st: &AppState) -> Option<Geom> {
     let w = match a {
-        // Oyen's head, listening or writing, is the same pill in every theme.
-        Activity::Media | Activity::Notes => return None,
+        Activity::Media => return None,
         Activity::Timer if long_countdown(st) => TIMER_LONG_W,
         Activity::Timer => TIMER_W,
         Activity::MediaTimer => MEDIA_TIMER_W,
@@ -95,21 +88,18 @@ pub fn geom(a: Activity, st: &AppState) -> Option<Geom> {
         Activity::Game => game_w(st),
         Activity::Recording if st.rec_elapsed() >= 3600.0 => TIMER_LONG_W,
         Activity::Recording => TIMER_W,
-        Activity::Download if download_many(st) => TIMER_LONG_W,
-        Activity::Download => TIMER_W,
     };
     Some(capsule(w))
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, a: Activity, body: Rect) -> bool {
     match a {
-        Activity::Media | Activity::Notes => return false,
+        Activity::Media => return false,
         Activity::Timer => draw_timer(ui, st, body),
         Activity::MediaTimer => draw_media_timer(ui, st, body),
         Activity::Prayer => draw_prayer(ui, st, body),
         Activity::Game => draw_game(ui, st, body),
         Activity::Recording => draw_recording(ui, st, body),
-        Activity::Download => draw_download(ui, st, body),
     }
     true
 }
@@ -133,7 +123,7 @@ pub fn is_live(a: Activity, _st: &AppState) -> Option<bool> {
 // every later one fits (the island just retargets on the second frame of
 // its morph). Only the drawing thread touches these.
 thread_local! {
-    static PRAYER_FIT: Cell<Option<(Prayer, f32)>> = const { Cell::new(None) };
+    static PRAYER_FIT: Cell<Option<(Prayer, Locale, f32)>> = const { Cell::new(None) };
     static GAME_FIT: Cell<Option<(GameKey, f32)>> = const { Cell::new(None) };
 }
 
@@ -207,23 +197,6 @@ fn draw_recording(ui: &mut Ui, st: &AppState, body: Rect) {
     ui.c.text(&text, Rect::new(right - 80.0, body.y, 80.0, body.h), &digits(phase != Some(Phase::Recording)).right());
 }
 
-/// Downloads, in the timer's place: the download arrow in the left end cap,
-/// the count on a chip beside it while more than one waits or runs, and the
-/// percentage where the countdown sits (a grey dash until a size is known:
-/// no ring here, as a 14-DIP one has no room for the arrow).
-fn draw_download(ui: &mut Ui, st: &AppState, body: Rect) {
-    let c = Point::new(body.x + GLYPH_INSET + RING_D / 2.0, body.center().y);
-    let right = body.right() - DIGITS_RIGHT;
-    let slot = Rect::new(right - 80.0, body.y, 80.0, body.h);
-    let DownloadView { fraction, count } = download_view(st);
-    ui.c.icon(Icon::Download, Rect::from_center(c, DOWNLOAD_GLYPH, DOWNLOAD_GLYPH), INK);
-    if count > 1 {
-        count_chip(ui, count, c.x + COUNT_X, c.y, COUNT_H, TextStyle::footnote().weight(Weight::Semibold).tabular().color(INK));
-    }
-    let text = fraction.map_or_else(|| "\u{2013}".to_string(), download_pct);
-    ui.c.text(&text, slot, &digits(fraction.is_none()).right());
-}
-
 /// Album art in the left end cap (or a note on a grey tile), dimmed while
 /// the player is paused, as in the music pill.
 fn art(ui: &mut Ui, st: &AppState, r: Rect, playing: bool) {
@@ -261,19 +234,23 @@ fn prayer_style(col: Color) -> TextStyle {
 }
 
 /// The line's slot: the prayer's name and two digits of minutes.
-fn prayer_slot_text(p: Prayer) -> String {
-    format!("{} 00 min", p.name())
+fn prayer_slot_text(p: Prayer, locale: Locale) -> String {
+    match locale {
+        Locale::En => format!("{} 00 min", p.name()),
+        Locale::ZhCn => format!("{} 00 分钟", p.name()),
+    }
 }
 
 fn prayer_w(st: &AppState) -> f32 {
     let Some((prayer, _)) = prayer_countdown(st) else { return 150.0 };
-    if let Some((p, w)) = PRAYER_FIT.with(Cell::get) {
-        if p == prayer {
+    let locale = st.locale();
+    if let Some((p, l, w)) = PRAYER_FIT.with(Cell::get) {
+        if p == prayer && l == locale {
             return w;
         }
     }
     // Before the first frame: about 7 DIPs a character at 13 semibold.
-    (GLYPH_INSET + MOON + MOON_GAP + 7.0 * prayer_slot_text(prayer).chars().count() as f32 + PRAYER_OK_ROOM).ceil()
+    (GLYPH_INSET + MOON + MOON_GAP + 7.0 * prayer_slot_text(prayer, locale).chars().count() as f32 + PRAYER_OK_ROOM).ceil()
 }
 
 /// A filled crescent `d` across centred on `c`: Poni's moon icon, filled
@@ -295,16 +272,20 @@ pub(crate) fn moon(ui: &mut Ui, c: Point, d: f32, col: Color) {
 
 fn draw_prayer(ui: &mut Ui, st: &AppState, body: Rect) {
     let Some((prayer, left)) = prayer_countdown(st) else { return };
+    let locale = st.locale();
     let col = st.accent;
     let ts = prayer_style(col);
-    let (slot, _) = ui.c.measure(&prayer_slot_text(prayer), &ts, 400.0);
+    let (slot, _) = ui.c.measure(&prayer_slot_text(prayer, locale), &ts, 400.0);
     let w = (GLYPH_INSET + MOON + MOON_GAP + slot + PRAYER_OK_ROOM).ceil();
-    PRAYER_FIT.with(|f| f.set(Some((prayer, w))));
+    PRAYER_FIT.with(|f| f.set(Some((prayer, locale, w))));
     // The pill keeps the two-digit width; the moon and the line centre
     // left of the OK as one group, so "8 min" doesn't leave a gap before
     // it. They shift half a digit once, at "10 min" to "9 min", as the
     // text changes.
-    let text = format!("{} {left} min", prayer.name());
+    let text = match locale {
+        Locale::En => format!("{} {left} min", prayer.name()),
+        Locale::ZhCn => format!("{} {left} 分钟", prayer.name()),
+    };
     let (tw, _) = ui.c.measure(&text, &ts, 400.0);
     let end = draw_prayer_ok(ui, body);
     let content = MOON + MOON_GAP + tw;
@@ -512,7 +493,7 @@ mod tests {
     fn nothing_in_the_live_pills_moves_by_itself() {
         let st = state();
         assert_eq!(is_live(Activity::MediaTimer, &st), Some(false));
-        for a in [Activity::Timer, Activity::Prayer, Activity::Game, Activity::Download] {
+        for a in [Activity::Timer, Activity::Prayer, Activity::Game] {
             assert_eq!(is_live(a, &st), None, "{a:?}: Classic's answer (no frames) stands");
         }
     }

@@ -1236,3 +1236,27 @@ impl Bitmap {
         CGBitmapContextCreateImage(Some(&self.ctx))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_text_measures_and_renders_chinese_and_mixed_strings() {
+        let bmp = Bitmap::new(320, 64, 2.0).expect("offscreen bitmap");
+        let mut gfx = Gfx::new(2.0);
+        let mut canvas = gfx.canvas(bmp.ctx());
+        let style = TextStyle::body();
+
+        let (zh_w, zh_h) = canvas.measure("灵动岛 待办 今日 设置", &style, 400.0);
+        assert!(zh_w > 0.0 && zh_h > 0.0, "Chinese text should measure positive bounds, got ({zh_w}, {zh_h})");
+
+        let (en_w, _) = canvas.measure("Oyenza", &style, 400.0);
+        let (mixed_w, mixed_h) = canvas.measure("Oyenza 灵动岛", &style, 400.0);
+        assert!(en_w > 0.0 && mixed_h > 0.0);
+        assert!(mixed_w > en_w, "mixed text ({mixed_w}) should be wider than Latin-only ({en_w})");
+
+        // Verify actual Core Text glyph drawing into the bitmap does not panic.
+        canvas.text("Oyenza 灵动岛", Rect::new(4.0, 4.0, 300.0, 24.0), &style);
+    }
+}

@@ -25,6 +25,7 @@
 //! the day's drinks sit by their old clock.
 
 use crate::datetime::{days_from_civil, LocalDateTime};
+use crate::i18n::Locale;
 use serde::{Deserialize, Serialize};
 
 /// Absorption rate per hour: a drink peaks about 70 minutes after it goes in
@@ -690,13 +691,24 @@ fn coffee(kind: Kind) -> bool {
 /// The reminder's words: a title and the line under it (short enough for
 /// the notice's one line, about 290 DIPs at 12).
 pub fn reminder_text(log: &Log, prefs: &Prefs, now: LocalMinute) -> Option<(String, String)> {
+    reminder_text_for(log, prefs, now, Locale::En)
+}
+
+/// Localized variant of [`reminder_text`].
+pub fn reminder_text_for(log: &Log, prefs: &Prefs, now: LocalMinute, locale: Locale) -> Option<(String, String)> {
     let p = prefs.sane();
     let (_, bed, usual, call) = last_call_of(log, prefs, now);
     let call = call?;
-    Some((
-        format!("Last call for {}: {}", if coffee(usual.kind) { "coffee" } else { "caffeine" }, hhmm(call)),
-        format!("After that, more than {} mg is left at {}", p.bed_limit_mg, hhmm(bed)),
-    ))
+    match locale {
+        Locale::En => Some((
+            format!("Last call for {}: {}", if coffee(usual.kind) { "coffee" } else { "caffeine" }, hhmm(call)),
+            format!("After that, more than {} mg is left at {}", p.bed_limit_mg, hhmm(bed)),
+        )),
+        Locale::ZhCn => Some((
+            format!("今日末杯{}截止：{}", if coffee(usual.kind) { "咖啡" } else { "咖啡因" }, hhmm(call)),
+            format!("晚于此时，{} 睡前残留将超过 {} mg", hhmm(bed), p.bed_limit_mg),
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -832,6 +844,9 @@ mod tests {
         assert_eq!(title, format!("Last call for coffee: {}", hhmm(call)));
         assert_eq!(line, "After that, more than 35 mg is left at 23:00");
         assert!(line.chars().count() <= 46, "the notice has one line of about 290 DIPs");
+        let (title_zh, line_zh) = reminder_text_for(&log, &prefs, at(9, 0), Locale::ZhCn).unwrap();
+        assert_eq!(title_zh, format!("今日末杯咖啡截止：{}", hhmm(call)));
+        assert_eq!(line_zh, "晚于此时，23:00 睡前残留将超过 35 mg");
     }
 
     #[test]

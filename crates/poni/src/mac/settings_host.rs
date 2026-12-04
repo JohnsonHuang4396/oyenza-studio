@@ -20,7 +20,8 @@ use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSBackingStoreType, NSEvent, NSEventModifierFlags,
     NSGraphicsContext, NSResponder, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowStyleMask, NSWindowTitleVisibility, NSWorkspace,
 };
-use objc2_foundation::{ns_string, NSArray, NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize};
+use objc2_foundation::{ns_string, NSArray, NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString};
+use poni_core::i18n::{tr, Locale};
 use objc2_quartz_core::{CADisplayLink, CAFrameRateRange};
 use std::cell::RefCell;
 
@@ -312,6 +313,20 @@ pub fn redraw_in(r: poni_core::geom::Rect) {
     });
 }
 
+/// Localized window title for the Settings window.
+pub fn window_title(locale: Locale) -> &'static str {
+    tr(locale, "Oyenza Studio Advanced Settings", "Oyenza Studio 高级设置")
+}
+
+/// Update the open Settings window's title to match `locale`.
+pub fn set_title(locale: Locale) {
+    HOST.with(|h| {
+        if let Some(host) = h.borrow().as_ref() {
+            host.window.setTitle(&NSString::from_str(window_title(locale)));
+        }
+    });
+}
+
 /// Draw the window again (on the next display pass).
 pub fn redraw() {
     HOST.with(|h| {
@@ -360,4 +375,15 @@ pub fn frame_top_left() -> Option<(f64, f64, f64, f64)> {
             (f.origin.x, primary_h - (f.origin.y + f.size.height), f.size.width, f.size.height)
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_title_switches_between_english_and_simplified_chinese() {
+        assert_eq!(window_title(Locale::En), "Oyenza Studio Advanced Settings");
+        assert_eq!(window_title(Locale::ZhCn), "Oyenza Studio 高级设置");
+    }
 }

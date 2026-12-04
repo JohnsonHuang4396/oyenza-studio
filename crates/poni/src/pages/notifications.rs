@@ -19,6 +19,7 @@ use crate::state::{AppState, InlineAction, Notice, NoticeAction, NotifyAccess};
 use poni_core::notifications::{self, NotificationSettings, Seen};
 use crate::ui::{wid, wid_n, PillStyle, Ui, PILL_GAP, PILL_SMALL};
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 
 const HEAD_H: f32 = 44.0;
 /// The bell's disc, and the text column right of it.
@@ -62,30 +63,36 @@ pub fn height(st: &AppState) -> f32 {
 /// is the one to press (the accent's colour).
 type Button = (&'static str, NotifyCmd, bool);
 
-const SETTINGS: Button = ("Windows settings", NotifyCmd::OpenWindowsSettings, false);
-
 /// What the line under the title says, and the buttons beside it (right to left).
-fn access_look(access: NotifyAccess) -> (&'static str, Vec<Button>) {
+fn access_look(access: NotifyAccess, locale: Locale) -> (&'static str, Vec<Button>) {
+    let settings: Button = (tr(locale, "System settings", "系统设置"), NotifyCmd::OpenSystemSettings, false);
     match access {
-        NotifyAccess::Unknown => ("Checking with Windows\u{2026}", vec![]),
-        NotifyAccess::NoPackage => ("Windows lets only the Microsoft Store copy read notifications.", vec![]),
-        NotifyAccess::Ask => ("Windows asks you once before the island can read notifications.", vec![("Allow", NotifyCmd::Ask, true)]),
-        NotifyAccess::Asking => ("Answer Windows' question to go on.", vec![]),
-        NotifyAccess::Unanswered => ("Windows got no answer. Ask again, or turn it on in Windows' settings.", vec![("Ask again", NotifyCmd::Ask, true), SETTINGS]),
-        NotifyAccess::Denied => ("Turned off for Oyenza Studio in Windows' settings.", vec![SETTINGS]),
-        NotifyAccess::Allowed => ("On. New ones from the apps you pick show on the island.", vec![]),
-        NotifyAccess::Failed => ("Windows didn't let the island listen. Switch it off and on in Settings.", vec![]),
+        NotifyAccess::Unknown => (tr(locale, "Checking notification access\u{2026}", "正在检查通知权限\u{2026}"), vec![]),
+        NotifyAccess::NoPackage => (tr(locale, "Notification listening is unavailable in this build.", "当前版本暂不支持监听系统通知。"), vec![]),
+        NotifyAccess::Ask => (
+            tr(locale, "Allow notification access so the Island can show alerts.", "授权通知权限后，灵动岛即可显示通知。"),
+            vec![(tr(locale, "Allow", "允许"), NotifyCmd::Ask, true)],
+        ),
+        NotifyAccess::Asking => (tr(locale, "Respond to the system prompt to continue.", "请在系统弹窗中完成授权以继续。"), vec![]),
+        NotifyAccess::Unanswered => (
+            tr(locale, "No response yet. Ask again, or turn it on in system settings.", "尚未收到授权回应，请重试或在系统设置中开启。"),
+            vec![(tr(locale, "Ask again", "重新请求"), NotifyCmd::Ask, true), settings],
+        ),
+        NotifyAccess::Denied => (tr(locale, "Turned off for Oyenza Studio in system settings.", "已在系统设置中关闭 Oyenza Studio 的通知权限。"), vec![settings]),
+        NotifyAccess::Allowed => (tr(locale, "On. New alerts from the apps you pick show on the Island.", "已开启，所选应用的新通知将在灵动岛显示。"), vec![]),
+        NotifyAccess::Failed => (tr(locale, "Couldn't listen for notifications. Switch it off and on in Settings.", "无法监听通知，请在设置中关闭后重新开启。"), vec![]),
     }
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let locale = st.locale();
     let accent = st.accent;
     let head = Rect::new(area.x, area.y, area.w, HEAD_H);
     let cy = head.center().y;
     let c = Point::new(head.x + DISC / 2.0, cy);
     ui.c.fill_circle(c, DISC / 2.0, accent.with_alpha(0.22));
     ui.c.icon(Icon::Bell, Rect::from_center(c, 20.0, 20.0), accent);
-    let (line, buttons) = access_look(st.notify_access);
+    let (line, buttons) = access_look(st.notify_access, locale);
     let mut right = head.right();
     for (i, (label, cmd, primary)) in buttons.into_iter().enumerate() {
         let w = ui.pill_width(label, false, true);
@@ -102,7 +109,7 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let right = if right < head.right() { right - 16.0 + PILL_GAP } else { right };
     let x = head.x + TEXT_X;
     let w = (right - x).max(0.0);
-    ui.c.text("Notifications", Rect::new(x, cy - 19.0, w, 20.0), &TextStyle::headline());
+    ui.c.text(tr(locale, "Notifications", "通知"), Rect::new(x, cy - 19.0, w, 20.0), &TextStyle::headline());
     let line_color = if st.notify_access == NotifyAccess::Failed { palette::ORANGE } else { palette::TEXT_DIM };
     ui.c.text(line, Rect::new(x, cy + 1.0, w, 17.0), &TextStyle::footnote().color(line_color));
 
@@ -111,15 +118,15 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let col_w = ((area.w - COL_GAP) / 2.0).max(0.0);
     let cols = [area.x, area.x + col_w + COL_GAP];
     let label_st = TextStyle::caption().weight(Weight::Semibold).color(palette::TEXT_FAINT);
-    ui.c.text("APPS", Rect::new(cols[0], area.y + LABELS_Y, col_w, 14.0), &label_st);
-    ui.c.text("THE ISLAND SHOWS", Rect::new(cols[1], area.y + LABELS_Y, col_w, 14.0), &label_st);
+    ui.c.text(tr(locale, "APPS", "应用"), Rect::new(cols[0], area.y + LABELS_Y, col_w, 14.0), &label_st);
+    ui.c.text(tr(locale, "THE ISLAND SHOWS", "灵动岛显示内容"), Rect::new(cols[1], area.y + LABELS_Y, col_w, 14.0), &label_st);
 
     // The apps, in the order they first sent one.
     let row = |i: usize, col: usize| Rect::new(cols[col], area.y + ROWS_Y + i as f32 * ROW_H, col_w, ROW_H);
     let apps: Vec<(String, String, bool)> =
         st.settings.notifications.apps.iter().take(MAX_ROWS).map(|a| (a.id.clone(), a.name.clone(), a.on)).collect();
     if apps.is_empty() {
-        let note = "Apps show up here after their first notification. WhatsApp, Telegram and Phone Link start on.";
+        let note = tr(locale, "Apps show up here after their first notification. WhatsApp and Telegram start on.", "应用发送首条通知后会显示在此处，WhatsApp 和 Telegram 默认开启。");
         let r = Rect::new(cols[0], area.y + ROWS_Y + 4.0, col_w, MIN_ROWS as f32 * ROW_H - 4.0);
         ui.c.text(note, r, &TextStyle::footnote().color(palette::TEXT_DIM).wrap().top());
     }
@@ -133,11 +140,11 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     // What a notice shows at once.
     let n = &st.settings.notifications;
     let (who, text) = (n.who, n.text);
-    if switch_row(ui, wid("notify.who"), row(0, 1), "Who it's from", Some(who), accent) {
+    if switch_row(ui, wid("notify.who"), row(0, 1), tr(locale, "Who it's from", "发件人"), Some(who), accent) {
         st.settings.notifications.who = !who;
         st.cmd(Command::SaveSettings);
     }
-    if switch_row(ui, wid("notify.text"), row(1, 1), "Message text", Some(text), accent) {
+    if switch_row(ui, wid("notify.text"), row(1, 1), tr(locale, "Message text", "消息正文"), Some(text), accent) {
         st.settings.notifications.text = !text;
         st.cmd(Command::SaveSettings);
     }
@@ -161,12 +168,14 @@ mod tests {
 
     #[test]
     fn allow_shows_only_while_windows_can_be_asked() {
-        let asks = |a| access_look(a).1.into_iter().map(|b| b.1).collect::<Vec<_>>();
+        let asks = |a| access_look(a, Locale::En).1.into_iter().map(|b| b.1).collect::<Vec<_>>();
         assert_eq!(asks(NotifyAccess::Ask), [NotifyCmd::Ask]);
-        assert_eq!(asks(NotifyAccess::Unanswered), [NotifyCmd::Ask, NotifyCmd::OpenWindowsSettings]);
-        assert_eq!(asks(NotifyAccess::Denied), [NotifyCmd::OpenWindowsSettings]);
+        assert_eq!(asks(NotifyAccess::Unanswered), [NotifyCmd::Ask, NotifyCmd::OpenSystemSettings]);
+        assert_eq!(asks(NotifyAccess::Denied), [NotifyCmd::OpenSystemSettings]);
         for a in [NotifyAccess::Unknown, NotifyAccess::NoPackage, NotifyAccess::Asking, NotifyAccess::Allowed, NotifyAccess::Failed] {
             assert!(asks(a).is_empty(), "{a:?}");
         }
+        assert!(access_look(NotifyAccess::Allowed, Locale::ZhCn).0.contains("灵动岛"));
+        assert_eq!(access_look(NotifyAccess::Ask, Locale::ZhCn).1[0].0, "允许");
     }
 }

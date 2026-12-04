@@ -78,7 +78,7 @@ static HELD_NIGHT: AtomicU8 = AtomicU8::new(u8::MAX);
 /// Self-test only: hold Diorama's look at night (`Some(true)`) or by day,
 /// whatever the picture's sun says, or let it follow the picture again with
 /// `None` (as `clock::hold_local` holds the clock). The Mac has no self-test.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 pub fn hold_night(night: Option<bool>) {
     HELD_NIGHT.store(night.map_or(u8::MAX, u8::from), Ordering::Relaxed);
 }

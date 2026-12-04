@@ -16,6 +16,7 @@ use crate::state::{AppState, InlineAction, NoticeAction};
 use crate::ui::{wid, wid_n, PillStyle, Ui, PILL_GAP, PILL_REGULAR, PILL_SMALL};
 use poni_core::datetime::{fmt_clock, fmt_countdown, LocalDateTime};
 use poni_core::geom::{lerp, palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 use poni_core::pomodoro::{Phase, PhaseEnded, RunState};
 use std::cell::Cell;
 
@@ -51,6 +52,32 @@ pub fn phase_color(p: Phase) -> Color {
     match p {
         Phase::Focus => palette::ORANGE,
         Phase::ShortBreak | Phase::LongBreak => palette::GREEN,
+    }
+}
+
+fn phase_label(p: Phase, locale: Locale) -> &'static str {
+    match p {
+        Phase::Focus => tr(locale, "Focus", "专注"),
+        Phase::ShortBreak => tr(locale, "Short break", "短休"),
+        Phase::LongBreak => tr(locale, "Long break", "长休"),
+    }
+}
+
+fn phase_short_label(p: Phase, locale: Locale) -> &'static str {
+    match p {
+        Phase::Focus => tr(locale, "Focus", "专注"),
+        Phase::ShortBreak => tr(locale, "Short", "短休"),
+        Phase::LongBreak => tr(locale, "Long", "长休"),
+    }
+}
+
+fn focus_stats_text(n: u32, locale: Locale) -> String {
+    match (locale, n) {
+        (Locale::En, 0) => "No focus sessions yet today".to_string(),
+        (Locale::En, 1) => "1 focus session today".to_string(),
+        (Locale::En, n) => format!("{n} focus sessions today"),
+        (Locale::ZhCn, 0) => "今日暂无专注记录".to_string(),
+        (Locale::ZhCn, n) => format!("今日已完成 {n} 次专注"),
     }
 }
 
@@ -165,6 +192,7 @@ pub fn height(_st: &AppState) -> f32 {
 }
 
 pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let locale = st.locale();
     let now = st.now;
     let phase = st.pomodoro.phase;
     let color = phase_color(phase);
@@ -189,11 +217,18 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let digits = TextStyle::new(size).weight(Weight::Semibold).tabular().center().color(if paused { palette::TEXT_DIM } else { palette::TEXT });
     ui.c.text(&countdown, Rect::new(rc.x - 50.0, digits_cy - 20.0, 100.0, 40.0), &digits);
     let (label, label_color) = if paused {
-        ("Paused".to_string(), ring_color)
+        (tr(locale, "Paused", "已暂停").to_string(), ring_color)
     } else if running {
-        (format!("until {}", end_clock(st, remaining)), palette::TEXT_DIM)
+        let clock = end_clock(st, remaining);
+        (
+            match locale {
+                Locale::En => format!("until {clock}"),
+                Locale::ZhCn => format!("至 {clock}"),
+            },
+            palette::TEXT_DIM,
+        )
     } else {
-        (phase.label().to_string(), palette::TEXT_DIM)
+        (phase_label(phase, locale).to_string(), palette::TEXT_DIM)
     };
     ui.c.text(&label, Rect::new(rc.x - 48.0, rc.y + 6.0, 96.0, 16.0), &TextStyle::footnote().color(label_color).center());
 
@@ -209,24 +244,32 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         // Switching is only possible while idle, so a running session shows
         // what it is instead of a row of dead chips.
         let minutes = (st.pomodoro.phase_duration(phase) / 60.0).round() as u32;
-        let status = format!("{} · {minutes} min", phase.label());
+        let status = match locale {
+            Locale::En => format!("{} \u{b7} {minutes} min", phase_label(phase, Locale::En)),
+            Locale::ZhCn => format!("{} \u{b7} {minutes} 分钟", phase_label(phase, Locale::ZhCn)),
+        };
         let style = TextStyle::body().weight(Weight::Semibold).color(palette::TEXT_DIM);
         ui.c.text(&status, Rect::new(x0, chips_y, col_w, CHIP_H), &style);
     } else {
         draw_segments(ui, st, x0, chips_y);
     }
 
+    let start_label = tr(locale, "Start", "开始");
+    let pause_label = tr(locale, "Pause", "暂停");
+    let resume_label = tr(locale, "Resume", "继续");
+    let reset_label = tr(locale, "Reset", "重置");
+    let skip_label = tr(locale, "Skip", "跳过");
     let (toggle_label, toggle_icon) = if running {
-        ("Pause", Icon::Pause)
+        (pause_label, Icon::Pause)
     } else if paused {
-        ("Resume", Icon::Play)
+        (resume_label, Icon::Play)
     } else {
-        ("Start", Icon::Play)
+        (start_label, Icon::Play)
     };
     // The primary keeps one width for all three labels; squeeze everything on narrow islands.
-    let mut toggle_w = ["Start", "Pause", "Resume"].iter().map(|l| ui.pill_width(l, true, false)).fold(TOGGLE_MIN_W, f32::max);
-    let mut reset_w = ui.pill_width("Reset", true, false);
-    let mut skip_w = ui.pill_width("Skip", true, false);
+    let mut toggle_w = [start_label, pause_label, resume_label].iter().map(|l| ui.pill_width(l, true, false)).fold(TOGGLE_MIN_W, f32::max);
+    let mut reset_w = ui.pill_width(reset_label, true, false);
+    let mut skip_w = ui.pill_width(skip_label, true, false);
     let need = toggle_w + reset_w + skip_w + 2.0 * PILL_GAP;
     if need > col_w && need > 0.0 {
         let k = ((col_w - 2.0 * PILL_GAP) / (need - 2.0 * PILL_GAP)).clamp(0.6, 1.0);
@@ -240,14 +283,14 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     let reset_r = Rect::new(toggle_r.right() + PILL_GAP, buttons_y, reset_w, BUTTON_H);
     if active {
-        if ui.pill(wid("focus.reset"), reset_r, "Reset", Some(Icon::Reset), PillStyle::Neutral).clicked {
+        if ui.pill(wid("focus.reset"), reset_r, reset_label, Some(Icon::Reset), PillStyle::Neutral).clicked {
             st.pomodoro.reset();
         }
     } else {
-        disabled_pill(ui, reset_r, "Reset", Icon::Reset);
+        disabled_pill(ui, reset_r, reset_label, Icon::Reset);
     }
     let skip_r = Rect::new(reset_r.right() + PILL_GAP, buttons_y, skip_w, BUTTON_H);
-    if ui.pill(wid("focus.skip"), skip_r, "Skip", Some(Icon::Next), PillStyle::Neutral).clicked {
+    if ui.pill(wid("focus.skip"), skip_r, skip_label, Some(Icon::Next), PillStyle::Neutral).clicked {
         // A skipped phase is not a completed session, so no stats or notice.
         let _ = st.pomodoro.skip(now);
     }
@@ -281,11 +324,12 @@ fn end_clock(st: &AppState, remaining: f64) -> String {
 /// track, the selected segment lifted in white, no phase colour (the
 /// Start capsule is the page's only tinted control).
 fn draw_segments(ui: &mut Ui, st: &mut AppState, x0: f32, y: f32) {
+    let locale = st.locale();
     let cfg = &st.settings.pomodoro;
     let segs = [
-        (Phase::Focus, "Focus", cfg.focus_min),
-        (Phase::ShortBreak, "Short", cfg.short_break_min),
-        (Phase::LongBreak, "Long", cfg.long_break_min),
+        (Phase::Focus, phase_short_label(Phase::Focus, locale), cfg.focus_min),
+        (Phase::ShortBreak, phase_short_label(Phase::ShortBreak, locale), cfg.short_break_min),
+        (Phase::LongBreak, phase_short_label(Phase::LongBreak, locale), cfg.long_break_min),
     ];
     let name_st = TextStyle::body().weight(Weight::Semibold);
     let num_st = TextStyle::footnote().tabular();
@@ -365,11 +409,7 @@ fn draw_stats(ui: &mut Ui, st: &AppState, r: Rect) {
         x += 6.0;
     }
     let n = st.store.focus_sessions.get(&st.day_key()).copied().unwrap_or(0);
-    let text = match n {
-        0 => "No focus sessions yet today".to_string(),
-        1 => "1 focus session today".to_string(),
-        n => format!("{n} focus sessions today"),
-    };
+    let text = focus_stats_text(n, st.locale());
     ui.c.text(&text, Rect::new(x, r.y, (r.right() - x).max(0.0), r.h), &TextStyle::footnote().color(palette::TEXT_DIM));
 }
 
@@ -402,23 +442,41 @@ pub fn on_phase_ended(st: &mut AppState, e: PhaseEnded) {
         st.store.focus_sessions.retain(|k, _| k.as_str() >= cutoff.as_str());
         st.save();
     }
+    let locale = st.locale();
     let today = st.store.focus_sessions.get(&key).copied().unwrap_or(0);
     let minutes = (st.pomodoro.phase_duration(e.next) / 60.0).round() as u32;
     let (icon, color, title, subtitle) = match e.next {
         Phase::Focus => (
             Icon::Timer,
             palette::ORANGE,
-            "Break's over".to_string(),
-            if e.auto_started { format!("{minutes} min focus started") } else { "Click to start the next focus".to_string() },
+            tr(locale, "Break's over", "休息结束").to_string(),
+            if e.auto_started {
+                match locale {
+                    Locale::En => format!("{minutes} min focus started"),
+                    Locale::ZhCn => format!("已开始 {minutes} 分钟专注"),
+                }
+            } else {
+                tr(locale, "Click to start the next focus", "点击开始下一轮专注").to_string()
+            },
         ),
         Phase::ShortBreak | Phase::LongBreak => {
-            let title = if e.next == Phase::LongBreak {
-                format!("Cycle done — {minutes} min long break")
-            } else {
-                format!("Focus done — {minutes} min break")
+            let title = match (locale, e.next == Phase::LongBreak) {
+                (Locale::En, true) => format!("Cycle done — {minutes} min long break"),
+                (Locale::En, false) => format!("Focus done — {minutes} min break"),
+                (Locale::ZhCn, true) => format!("本轮完成 — 长休 {minutes} 分钟"),
+                (Locale::ZhCn, false) => format!("专注完成 — 休息 {minutes} 分钟"),
             };
-            let action = if e.auto_started { "break started" } else { "click to start your break" };
-            (Icon::Coffee, palette::GREEN, title, format!("{} today · {action}", sessions_text(today)))
+            let subtitle = match locale {
+                Locale::En => {
+                    let action = if e.auto_started { "break started" } else { "click to start your break" };
+                    format!("{} today \u{b7} {action}", sessions_text(today))
+                }
+                Locale::ZhCn => {
+                    let action = if e.auto_started { "已开始休息" } else { "点击开始休息" };
+                    format!("今日已完成 {today} 次 \u{b7} {action}")
+                }
+            };
+            (Icon::Coffee, palette::GREEN, title, subtitle)
         }
     };
     // When the next phase didn't start by itself, clicking the notice (or its
@@ -429,4 +487,21 @@ pub fn on_phase_ended(st: &mut AppState, e: PhaseEnded) {
         st.set_notice_inline(InlineAction::StartFocus);
     }
     st.chime();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bilingual_focus_labels_follow_glossary() {
+        assert_eq!(phase_label(Phase::Focus, Locale::En), "Focus");
+        assert_eq!(phase_label(Phase::Focus, Locale::ZhCn), "专注");
+        assert_eq!(phase_label(Phase::ShortBreak, Locale::ZhCn), "短休");
+        assert_eq!(phase_label(Phase::LongBreak, Locale::ZhCn), "长休");
+        assert_eq!(focus_stats_text(0, Locale::En), "No focus sessions yet today");
+        assert_eq!(focus_stats_text(0, Locale::ZhCn), "今日暂无专注记录");
+        assert_eq!(focus_stats_text(3, Locale::ZhCn), "今日已完成 3 次专注");
+        assert!(!phase_label(Phase::Focus, Locale::ZhCn).contains("番茄钟"));
+    }
 }

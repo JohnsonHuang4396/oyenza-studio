@@ -9,15 +9,19 @@
 //! live in a thread-local so the app can redraw without holding itself.
 
 use crate::notch::Notch;
+use crate::ui::{ImeEvent, KeyInput};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, ProtocolObject};
+use objc2::runtime::{AnyClass, AnyObject, ProtocolObject, Sel};
 use objc2::{define_class, msg_send, sel, AllocAnyThread, ClassType, MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAutoresizingMaskOptions, NSBackingStoreType, NSColor, NSDragOperation, NSDraggingContext, NSDraggingInfo, NSDraggingItem, NSDraggingSession,
-    NSDraggingSource, NSEvent, NSGraphicsContext, NSPanel, NSPasteboardTypeFileURL, NSPasteboardURLReadingFileURLsOnlyKey, NSResponder, NSScreen, NSView,
-    NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
+    NSDraggingSource, NSEvent, NSEventModifierFlags, NSGraphicsContext, NSPanel, NSPasteboardTypeFileURL, NSPasteboardURLReadingFileURLsOnlyKey, NSResponder,
+    NSScreen, NSTextInputClient, NSView, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSURL};
+use objc2_foundation::{
+    NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSNotFound, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRangePointer,
+    NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSUInteger, NSURL,
+};
 use objc2_quartz_core::{CADisplayLink, CAFrameRateRange};
 use poni_core::geom::Rect;
 use std::cell::{Cell, RefCell};
@@ -27,6 +31,31 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// other click leaves the keyboard with the app the person is typing in.
 static WANT_KEY: AtomicBool = AtomicBool::new(false);
 
+struct ImeBridgeState {
+    /// Whether a text input widget (as opposed to non-text key_focus) is focused.
+    ime_enabled: bool,
+    /// Current marked text (Preedit) held by AppKit's `NSTextInputClient`.
+    marked_text: String,
+    /// Selected range inside `marked_text` in UTF-16 code units.
+    selected_range: NSRange,
+    /// Focused text field's caret rectangle in view coordinates (DIPs, y down).
+    caret_rect: Option<Rect>,
+    /// True while `interpretKeyEvents:` is actively executing on the stack.
+    interpreting: bool,
+}
+
+impl Default for ImeBridgeState {
+    fn default() -> Self {
+        Self {
+            ime_enabled: false,
+            marked_text: String::new(),
+            selected_range: NSRange::new(0, 0),
+            caret_rect: None,
+            interpreting: false,
+        }
+    }
+}
+
 thread_local! {
     /// The last mouse-down or drag in the view: a drag out of the Shelf
     /// starts from it.
@@ -34,6 +63,146 @@ thread_local! {
     /// A notch the smoke test gives the screen (CI's Macs have none), so its
     /// pictures show the island the way a MacBook shows it.
     static FAKE_NOTCH: Cell<Option<Notch>> = const { Cell::new(None) };
+    /// Main-thread IME bridge state shared between `IslandView` (`NSTextInputClient`)
+    /// and the app's draw/focus loop.
+    static IME_STATE: RefCell<ImeBridgeState> = RefCell::new(ImeBridgeState::default());
+}
+
+/// Sync IME activation and the focused text field's caret rectangle (in view DIPs, y down)
+/// so `NSTextInputClient::firstRectForCharacterRange:` anchors the candidate window at the caret.
+pub fn sync_ime(enabled: bool, caret_rect: Option<Rect>) {
+    IME_STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.ime_enabled = enabled;
+        s.caret_rect = if enabled { caret_rect } else { None };
+        if !enabled {
+            s.marked_text.clear();
+            s.selected_range = NSRange::new(0, 0);
+        }
+    });
+}
+
+/// Clear any active marked text and tell AppKit's input context to dismiss its candidate window.
+pub fn discard_marked_text() {
+    IME_STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.marked_text.clear();
+        s.selected_range = NSRange::new(0, 0);
+        s.caret_rect = None;
+    });
+    if let Some(view) = view() {
+        if let Some(ctx) = view.inputContext() {
+            ctx.discardMarkedText();
+        }
+    }
+}
+
+/// True while macOS IME composition is active (marked text present or inside `interpretKeyEvents:`).
+pub fn is_ime_composing() -> bool {
+    IME_STATE.with(|s| {
+        let s = s.borrow();
+        s.interpreting || !s.marked_text.is_empty()
+    })
+}
+
+/// Called when `NSWorkspaceDidActivateApplicationNotification` fires (the user
+/// switched to another app, or activated our Settings window). Even if IME
+/// composition was in progress, force-discard marked text and drop Island text
+/// focus so the panel never gets stuck open with stale Preedit.
+pub fn on_external_app_activated() {
+    if is_ime_composing() || WANT_KEY.load(Ordering::Relaxed) {
+        discard_marked_text();
+        crate::app::on_resign_key_force();
+    }
+}
+
+/// Pure focus-resign transition shared by `on_resign_key` and `on_resign_key_force`:
+/// - Normal resign (`force == false`) is skipped while IME composition is active
+///   so macOS candidate windows do not drop text focus or Preedit prematurely.
+/// - Forced resign (`force == true`, e.g. external app activation) unconditionally
+///   discards marked text, clears `input` focus/Preedit, and drops `text_focus`.
+/// Returns `true` when focus was cleared and the caller should schedule collapse/redraw.
+pub(crate) fn apply_focus_resign(text_focus: &mut bool, input: &mut crate::ui::Input, force: bool) -> bool {
+    if !force && is_ime_composing() {
+        return false;
+    }
+    if force {
+        discard_marked_text();
+    }
+    if *text_focus || !input.preedit.is_empty() {
+        *text_focus = false;
+        input.clear_focus();
+        sync_ime(false, None);
+        true
+    } else {
+        false
+    }
+}
+
+fn extract_objc_string(obj: &AnyObject) -> String {
+    if let Some(s) = obj.downcast_ref::<NSString>() {
+        s.to_string()
+    } else if let Some(attr) = obj.downcast_ref::<NSAttributedString>() {
+        attr.string().to_string()
+    } else {
+        String::new()
+    }
+}
+
+fn utf16_range_to_char_range(text: &str, location: usize, length: usize) -> Option<(usize, usize)> {
+    if location == NSNotFound as usize {
+        return None;
+    }
+    let end_u16 = location.saturating_add(length);
+    let mut u16_pos = 0usize;
+    let mut char_start = None;
+    let mut char_end = None;
+    let mut char_count = 0usize;
+    for (idx, ch) in text.chars().enumerate() {
+        if char_start.is_none() && u16_pos >= location {
+            char_start = Some(idx);
+        }
+        if char_end.is_none() && u16_pos >= end_u16 {
+            char_end = Some(idx);
+        }
+        u16_pos += ch.len_utf16();
+        char_count = idx + 1;
+    }
+    let start = char_start.unwrap_or(char_count);
+    let end = char_end.unwrap_or(char_count);
+    Some((start, end.saturating_sub(start)))
+}
+
+fn selector_to_key_input(selector: Sel) -> Option<KeyInput> {
+    if selector == sel!(insertNewline:) || selector == sel!(insertNewlineIgnoringFieldEditor:) {
+        Some(KeyInput::Enter)
+    } else if selector == sel!(deleteBackward:) || selector == sel!(deleteBackwardByDecomposingPreviousCharacter:) {
+        Some(KeyInput::Backspace)
+    } else if selector == sel!(deleteForward:) {
+        Some(KeyInput::Delete)
+    } else if selector == sel!(moveLeft:) {
+        Some(KeyInput::Left)
+    } else if selector == sel!(moveRight:) {
+        Some(KeyInput::Right)
+    } else if selector == sel!(moveUp:) {
+        Some(KeyInput::Up)
+    } else if selector == sel!(moveDown:) {
+        Some(KeyInput::Down)
+    } else if selector == sel!(moveToBeginningOfLine:)
+        || selector == sel!(moveToBeginningOfDocument:)
+        || selector == sel!(scrollToBeginningOfDocument:)
+    {
+        Some(KeyInput::Home)
+    } else if selector == sel!(moveToEndOfLine:)
+        || selector == sel!(moveToEndOfDocument:)
+        || selector == sel!(scrollToEndOfDocument:)
+    {
+        Some(KeyInput::End)
+    } else if selector == sel!(cancelOperation:) {
+        Some(KeyInput::Escape)
+    } else {
+        None
+    }
 }
 
 /// File paths a drag carries (empty when it carries none).
@@ -131,6 +300,12 @@ define_class!(
             unsafe {
                 let _: () = msg_send![super(self), resignKeyWindow];
             }
+            // NonactivatingPanel focus protection: macOS IME candidate windows can
+            // transiently trigger resignKeyWindow while composing. Preserve text
+            // focus and Preedit while marked text or key interpretation is active.
+            if is_ime_composing() {
+                return;
+            }
             crate::app::on_resign_key();
         }
     }
@@ -144,6 +319,10 @@ pub enum ViewInput {
     RightUp { x: f32, y: f32 },
     Wheel { notches: f32 },
     Key { code: u16, text: String, command: bool },
+    /// Discrete command key forwarded from `NSTextInputClient::doCommandBySelector:`.
+    KeyCmd(KeyInput),
+    /// Native macOS IME event from `NSTextInputClient`.
+    Ime(ImeEvent),
 }
 
 define_class!(
@@ -227,8 +406,18 @@ define_class!(
 
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
+            let command = event.modifierFlags().contains(NSEventModifierFlags::Command);
+            let (ime_enabled, has_marked) = IME_STATE.with(|s| {
+                let s = s.borrow();
+                (s.ime_enabled, !s.marked_text.is_empty())
+            });
+            if ime_enabled && !(command && !has_marked) {
+                IME_STATE.with(|s| s.borrow_mut().interpreting = true);
+                self.interpretKeyEvents(&NSArray::from_slice(&[event]));
+                IME_STATE.with(|s| s.borrow_mut().interpreting = false);
+                return;
+            }
             let text = event.characters().map(|s| s.to_string()).unwrap_or_default();
-            let command = event.modifierFlags().contains(objc2_app_kit::NSEventModifierFlags::Command);
             crate::app::view_input(ViewInput::Key { code: event.keyCode(), text, command }, Some(event));
         }
 
@@ -290,6 +479,115 @@ define_class!(
         fn drag_ended(&self, _session: &NSDraggingSession, _point: NSPoint, _op: NSDragOperation) {
             crate::dragdrop::set_dragging_out(false);
             crate::app::pointer_moved();
+        }
+    }
+
+    // Native macOS IME (Chinese/CJK/dead-key) text input protocol.
+    unsafe impl NSTextInputClient for IslandView {
+        #[unsafe(method(insertText:replacementRange:))]
+        unsafe fn insert_text(&self, string: &AnyObject, _replacement_range: NSRange) {
+            let text = extract_objc_string(string);
+            IME_STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.marked_text.clear();
+                s.selected_range = NSRange::new(0, 0);
+            });
+            crate::app::view_input(ViewInput::Ime(ImeEvent::Commit(text)), None);
+        }
+
+        #[unsafe(method(doCommandBySelector:))]
+        unsafe fn do_command_by_selector(&self, selector: Sel) {
+            if let Some(k) = selector_to_key_input(selector) {
+                crate::app::view_input(ViewInput::KeyCmd(k), None);
+            }
+        }
+
+        #[unsafe(method(setMarkedText:selectedRange:replacementRange:))]
+        unsafe fn set_marked_text(&self, string: &AnyObject, selected_range: NSRange, _replacement_range: NSRange) {
+            let text = extract_objc_string(string);
+            IME_STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.marked_text = text.clone();
+                s.selected_range = selected_range;
+            });
+            let ev = if text.is_empty() {
+                ImeEvent::ClearPreedit
+            } else {
+                let sel = utf16_range_to_char_range(&text, selected_range.location, selected_range.length);
+                ImeEvent::SetPreedit { text, selected_range: sel }
+            };
+            crate::app::view_input(ViewInput::Ime(ev), None);
+        }
+
+        #[unsafe(method(unmarkText))]
+        fn unmark_text(&self) {
+            IME_STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.marked_text.clear();
+                s.selected_range = NSRange::new(0, 0);
+            });
+            crate::app::view_input(ViewInput::Ime(ImeEvent::ClearPreedit), None);
+        }
+
+        #[unsafe(method(selectedRange))]
+        fn selected_range(&self) -> NSRange {
+            IME_STATE.with(|s| {
+                let s = s.borrow();
+                if s.marked_text.is_empty() {
+                    NSRange::new(0, 0)
+                } else {
+                    s.selected_range
+                }
+            })
+        }
+
+        #[unsafe(method(markedRange))]
+        fn marked_range(&self) -> NSRange {
+            IME_STATE.with(|s| {
+                let s = s.borrow();
+                if s.marked_text.is_empty() {
+                    NSRange::new(NSNotFound as usize, 0)
+                } else {
+                    NSRange::new(0, s.marked_text.encode_utf16().count())
+                }
+            })
+        }
+
+        #[unsafe(method(hasMarkedText))]
+        fn has_marked_text(&self) -> bool {
+            IME_STATE.with(|s| !s.borrow().marked_text.is_empty())
+        }
+
+        #[unsafe(method_id(attributedSubstringForProposedRange:actualRange:))]
+        unsafe fn attributed_substring(&self, _range: NSRange, _actual_range: NSRangePointer) -> Option<Retained<NSAttributedString>> {
+            None
+        }
+
+        #[unsafe(method_id(validAttributesForMarkedText))]
+        fn valid_attributes_for_marked_text(&self) -> Retained<NSArray<NSAttributedStringKey>> {
+            NSArray::new()
+        }
+
+        #[unsafe(method(firstRectForCharacterRange:actualRange:))]
+        unsafe fn first_rect_for_character_range(&self, range: NSRange, actual_range: NSRangePointer) -> NSRect {
+            if !actual_range.is_null() {
+                unsafe { *actual_range = range };
+            }
+            let local_rect = IME_STATE.with(|s| {
+                if let Some(r) = s.borrow().caret_rect {
+                    NSRect::new(NSPoint::new(r.x as f64, r.y as f64), NSSize::new(r.w.max(1.0) as f64, r.h.max(16.0) as f64))
+                } else {
+                    let b = self.bounds();
+                    NSRect::new(NSPoint::new(b.size.width / 2.0, 24.0), NSSize::new(1.0, 16.0))
+                }
+            });
+            let win_rect = self.convertRect_toView(local_rect, None);
+            self.window().map(|w| w.convertRectToScreen(win_rect)).unwrap_or(win_rect)
+        }
+
+        #[unsafe(method(characterIndexForPoint:))]
+        fn character_index_for_point(&self, _point: NSPoint) -> NSUInteger {
+            NSNotFound as usize
         }
     }
 );
@@ -495,6 +793,8 @@ pub fn take_keyboard() {
 /// Give the keyboard back to the app that had it: ordering the panel out and
 /// in again hands key status back to the frontmost app's window.
 pub fn release_keyboard() {
+    sync_ime(false, None);
+    discard_marked_text();
     WANT_KEY.store(false, Ordering::Relaxed);
     with_window(|win| {
         if win.panel.isKeyWindow() {
@@ -551,4 +851,62 @@ pub fn begin_drag(paths: &[String]) -> bool {
     crate::dragdrop::set_dragging_out(true);
     let _session = view.beginDraggingSessionWithItems_event_source(&NSArray::from_retained_slice(&items), &event, ProtocolObject::from_ref(&*view));
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn utf16_range_maps_ascii_cjk_and_surrogate_pairs_safely() {
+        assert_eq!(utf16_range_to_char_range("nihao", 0, 5), Some((0, 5)));
+        assert_eq!(utf16_range_to_char_range("你好", 1, 1), Some((1, 1)));
+        assert_eq!(utf16_range_to_char_range("a😀b", 1, 2), Some((1, 1)));
+        assert_eq!(utf16_range_to_char_range("a😀b", 3, 1), Some((2, 1)));
+        assert_eq!(utf16_range_to_char_range("abc", NSNotFound as usize, 0), None);
+    }
+
+    #[test]
+    fn appkit_selectors_map_to_expected_key_inputs() {
+        assert_eq!(selector_to_key_input(sel!(insertNewline:)), Some(KeyInput::Enter));
+        assert_eq!(selector_to_key_input(sel!(deleteBackward:)), Some(KeyInput::Backspace));
+        assert_eq!(selector_to_key_input(sel!(deleteForward:)), Some(KeyInput::Delete));
+        assert_eq!(selector_to_key_input(sel!(moveLeft:)), Some(KeyInput::Left));
+        assert_eq!(selector_to_key_input(sel!(moveRight:)), Some(KeyInput::Right));
+        assert_eq!(selector_to_key_input(sel!(moveUp:)), Some(KeyInput::Up));
+        assert_eq!(selector_to_key_input(sel!(moveDown:)), Some(KeyInput::Down));
+        assert_eq!(selector_to_key_input(sel!(moveToBeginningOfLine:)), Some(KeyInput::Home));
+        assert_eq!(selector_to_key_input(sel!(moveToEndOfLine:)), Some(KeyInput::End));
+        assert_eq!(selector_to_key_input(sel!(cancelOperation:)), Some(KeyInput::Escape));
+        assert_eq!(selector_to_key_input(sel!(noop:)), None);
+    }
+
+    #[test]
+    fn forced_external_resign_clears_preedit_and_text_focus_while_normal_resign_preserves_composition() {
+        // Seed active IME composition + focused text input.
+        sync_ime(true, Some(Rect::new(10.0, 20.0, 2.0, 16.0)));
+        IME_STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.marked_text = "nihao".into();
+            s.selected_range = NSRange::new(0, 5);
+        });
+        let mut text_focus = true;
+        let mut input = crate::ui::Input::default();
+        input.focused = Some(crate::ui::wid("tasks.input"));
+        input.preedit = crate::ui::PreeditState { text: "nihao".into(), selected_range: Some((0, 5)) };
+
+        // Normal resignKeyWindow while composing (e.g. IME candidate popup) preserves focus & preedit.
+        assert!(!apply_focus_resign(&mut text_focus, &mut input, false));
+        assert!(text_focus);
+        assert!(is_ime_composing());
+        assert_eq!(input.preedit.text, "nihao");
+        assert!(input.focused.is_some());
+
+        // Forced external resign (user switched to another app mid-composition) clears everything.
+        assert!(apply_focus_resign(&mut text_focus, &mut input, true));
+        assert!(!text_focus);
+        assert!(!is_ime_composing());
+        assert!(input.preedit.is_empty());
+        assert!(input.focused.is_none());
+    }
 }

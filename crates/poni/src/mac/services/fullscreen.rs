@@ -127,6 +127,7 @@ define_class!(
     impl Observer {
         #[unsafe(method(appChanged:))]
         fn app_changed(&self, _n: &NSNotification) {
+            crate::window::on_external_app_activated();
             report();
         }
 

@@ -31,9 +31,10 @@ use crate::gfx::{Image, ImageData, TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, KeyInput, PillStyle, Ui, PILL_GAP, PILL_SMALL};
-use poni_core::caffeine::{bed_of, day_start, freshness, hhmm, in_body, last_call_hours, late_for_bed, local_minute, tmax, Bean, DAY, DAY_START, Drink, Kind, LocalMinute, Log, MAX_AMOUNT, Prefs, Today};
+use poni_core::caffeine::{bed_of, day_start, freshness, hhmm, in_body, last_call_hours, late_for_bed, local_minute, tmax, Bean, DAY, DAY_START, Drink, Kind, LocalMinute, Log, MAX_AMOUNT, Prefs, Today, Unit};
 use poni_core::datetime::LocalDateTime;
 use poni_core::geom::{lerp, palette, Color, Point, Rect, Size};
+use poni_core::i18n::{tr, Locale};
 use poni_core::look::{Look, Material};
 use poni_core::svgpath::Seg;
 
@@ -254,7 +255,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let field = snap_rect(lay.field, scale);
     let image = kept.image(ui, ((field.w * scale).round() as u32, (field.h * scale).round() as u32), scale, lay.cell);
     if let Some(chart) = kept.chart.as_ref() {
-        top_row(ui, lay.top, &chart.today, &st.settings.caffeine, now);
+        let locale = st.locale();
+        top_row(ui, lay.top, &chart.today, &st.settings.caffeine, now, locale);
         draw_chart(ui, st, &lay, field, chart, image.as_ref(), pick);
         list(ui, st, &lay, chart, pick, now);
     }
@@ -599,20 +601,100 @@ impl Stamp {
 
 // ---------------------------------------------------------------- the top line
 
+fn kind_name(k: Kind, locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => k.name(),
+        Locale::ZhCn => match k {
+            Kind::Espresso => "浓缩",
+            Kind::Americano => "美式",
+            Kind::Latte => "拿铁",
+            Kind::Cappuccino => "卡布奇诺",
+            Kind::FlatWhite => "澳白",
+            Kind::KopiSusu => "冰奶咖",
+            Kind::Mocha => "摩卡",
+            Kind::Brewed => "手冲咖啡",
+            Kind::ColdBrew => "冷萃",
+            Kind::Tubruk => "粗磨咖啡",
+            Kind::Instant => "速溶咖啡",
+            Kind::Sachet => "三合一咖啡",
+            Kind::Tea => "红茶",
+            Kind::GreenTea => "绿茶",
+            Kind::Energy => "功能饮料",
+            Kind::Cola => "可乐",
+            Kind::Custom => "自定义",
+            Kind::Other => "饮品",
+        },
+    }
+}
+
+fn bean_name(b: Bean, locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => b.name(),
+        Locale::ZhCn => match b {
+            Bean::Arabica | Bean::Other => "阿拉比卡",
+            Bean::Blend => "拼配",
+            Bean::Robusta => "罗布斯塔",
+            Bean::Decaf => "低因",
+        },
+    }
+}
+
+fn unit_count(u: Unit, n: u8, locale: Locale) -> String {
+    match locale {
+        Locale::En => u.count(n),
+        Locale::ZhCn => match u {
+            Unit::Shot => format!("{n} 份浓缩"),
+            Unit::Spoon => format!("{n} 勺"),
+            Unit::Sachet => format!("{n} 包"),
+            Unit::Cup => format!("{n} 杯"),
+            Unit::Bottle => format!("{n} 瓶"),
+            Unit::Can => format!("{n} 罐"),
+            Unit::Mg => String::new(),
+        },
+    }
+}
+
+fn drink_title(d: &Drink, locale: Locale) -> &str {
+    if d.kind == Kind::Custom && !d.name.trim().is_empty() {
+        d.name.trim()
+    } else {
+        kind_name(d.kind, locale)
+    }
+}
+
+fn drink_detail(d: &Drink, locale: Locale) -> String {
+    match locale {
+        Locale::En => d.detail(),
+        Locale::ZhCn => {
+            if matches!(d.kind, Kind::Custom | Kind::Other) {
+                return String::new();
+            }
+            let count = unit_count(d.kind.unit(), d.amount, locale);
+            match d.bean {
+                Some(b) => format!("{count} \u{b7} {}", bean_name(b, locale)),
+                None => count,
+            }
+        }
+    }
+}
+
 /// The line across the top: the day's drinks and caffeine against the
 /// day's limit on the left; on the right last call for the usual drink,
 /// and that drink where there is room.
-fn top_row(ui: &mut Ui, r: Rect, today: &Today, prefs: &Prefs, now: LocalMinute) {
-    let (sum, rest, over) = summary(today, prefs);
+fn top_row(ui: &mut Ui, r: Rect, today: &Today, prefs: &Prefs, now: LocalMinute, locale: Locale) {
+    let (sum, rest, over) = summary(today, prefs, locale);
     let strong = TextStyle::body().weight(Weight::Semibold);
     let x = run(ui, r.x, r, &sum, &strong);
     let x = run(ui, x, r, &rest, &TextStyle::body().color(if over { palette::ORANGE } else { palette::TEXT_DIM }));
-    let (call, warn) = last_call_line(today, now);
+    let (call, warn) = last_call_line(today, now, locale);
     let call_st = strong.color(if warn { palette::ORANGE } else { palette::TEXT });
-    let usual = format!(" \u{b7} {}", today.usual.phrase);
+    let usual = match locale {
+        Locale::En => format!(" \u{b7} {}", today.usual.phrase),
+        Locale::ZhCn => String::new(),
+    };
     let dim = TextStyle::body().color(palette::TEXT_DIM);
     let cw = ui.c.measure(&call, &call_st, r.w).0.ceil();
-    let uw = ui.c.measure(&usual, &dim, r.w).0.ceil();
+    let uw = if usual.is_empty() { 0.0 } else { ui.c.measure(&usual, &dim, r.w).0.ceil() };
     let room = (r.right() - x - 24.0).max(0.0);
     let uw = if cw + uw <= room { uw } else { 0.0 };
     if uw > 0.0 {
@@ -624,28 +706,41 @@ fn top_row(ui: &mut Ui, r: Rect, today: &Today, prefs: &Prefs, now: LocalMinute)
 
 /// The top line's left: "3 drinks · 285 mg", then " of 400 today" or, past
 /// the day's limit, " · over your 400 mg" (true).
-fn summary(today: &Today, prefs: &Prefs) -> (String, String, bool) {
+fn summary(today: &Today, prefs: &Prefs, locale: Locale) -> (String, String, bool) {
     let limit = prefs.sane().day_limit_mg;
-    let sum = match today.count {
-        0 => "0 mg".to_string(),
-        1 => format!("1 drink \u{b7} {} mg", mg_text(today.total_mg)),
-        n => format!("{n} drinks \u{b7} {} mg", mg_text(today.total_mg)),
+    let sum = match (locale, today.count) {
+        (_, 0) => "0 mg".to_string(),
+        (Locale::En, 1) => format!("1 drink \u{b7} {} mg", mg_text(today.total_mg)),
+        (Locale::En, n) => format!("{n} drinks \u{b7} {} mg", mg_text(today.total_mg)),
+        (Locale::ZhCn, n) => format!("{n} 杯 \u{b7} {} mg", mg_text(today.total_mg)),
     };
     if today.over_day_limit {
-        (sum, format!(" \u{b7} over your {limit} mg"), true)
+        let rest = match locale {
+            Locale::En => format!(" \u{b7} over your {limit} mg"),
+            Locale::ZhCn => format!(" \u{b7} 超出 {limit} mg 上限"),
+        };
+        (sum, rest, true)
     } else {
-        (sum, format!(" of {limit} today"), false)
+        let rest = match locale {
+            Locale::En => format!(" of {limit} today"),
+            Locale::ZhCn => format!(" / 今日上限 {limit} mg"),
+        };
+        (sum, rest, false)
     }
 }
 
 /// The top line's right: last call for the usual drink, and true where it
 /// warns (it has passed, or no time today is early enough).
-fn last_call_line(today: &Today, now: LocalMinute) -> (String, bool) {
-    match today.last_call {
-        None => ("No last call".into(), false),
-        Some(call) if call < today.start => (format!("Too strong for a {} bed", hhmm(today.bed)), true),
-        Some(call) if call > now => (format!("Last call {}", hhmm(call)), false),
-        Some(call) => (format!("Last call was {}", hhmm(call)), true),
+fn last_call_line(today: &Today, now: LocalMinute, locale: Locale) -> (String, bool) {
+    match (locale, today.last_call) {
+        (Locale::En, None) => ("No last call".into(), false),
+        (Locale::En, Some(call)) if call < today.start => (format!("Too strong for a {} bed", hhmm(today.bed)), true),
+        (Locale::En, Some(call)) if call > now => (format!("Last call {}", hhmm(call)), false),
+        (Locale::En, Some(call)) => (format!("Last call was {}", hhmm(call)), true),
+        (Locale::ZhCn, None) => ("无末杯限制".into(), false),
+        (Locale::ZhCn, Some(call)) if call < today.start => (format!("咖啡因过高（{} 就寝）", hhmm(today.bed)), true),
+        (Locale::ZhCn, Some(call)) if call > now => (format!("末杯截止 {}", hhmm(call)), false),
+        (Locale::ZhCn, Some(call)) => (format!("已过末杯 {}", hhmm(call)), true),
     }
 }
 
@@ -698,10 +793,20 @@ fn draw_chart(ui: &mut Ui, st: &mut AppState, lay: &Layout, field: Rect, c: &Cha
     }
 
     // PEAK and BED above the field, on lines down to the peak and to the axis.
+    let locale = st.locale();
     let first = TextStyle::caption().weight(Weight::Semibold).tabular();
     let second = TextStyle::caption().tabular();
-    let bed_text = (format!("BED {}", hhmm(today.bed)), format!("{} MG STILL IN YOU", mg_text(today.at_bed_mg)));
-    let peak_text = today.peak.map(|(t, mg)| (format!("PEAK {} MG", mg_text(mg)), hhmm(t)));
+    let bed_text = match locale {
+        Locale::En => (format!("BED {}", hhmm(today.bed)), format!("{} MG STILL IN YOU", mg_text(today.at_bed_mg))),
+        Locale::ZhCn => (format!("就寝 {}", hhmm(today.bed)), format!("体内残留 {} MG", mg_text(today.at_bed_mg))),
+    };
+    let peak_text = today.peak.map(|(t, mg)| {
+        let top = match locale {
+            Locale::En => format!("PEAK {} MG", mg_text(mg)),
+            Locale::ZhCn => format!("峰值 {} MG", mg_text(mg)),
+        };
+        (top, hhmm(t))
+    });
     let mut size = |(a, b): &(String, String)| Size::new(ui.c.measure(a, &first, 400.0).0.max(ui.c.measure(b, &second, 400.0).0).ceil() + 1.0, 2.0 * LABEL_LINE);
     let bed = Mark { x: x_of(today.bed), y: lay.axis, size: size(&bed_text) };
     let peak = today.peak.zip(peak_text.as_ref()).map(|((t, mg), text)| Mark { x: x_of(t), y: y_of(mg), size: size(text) });
@@ -955,13 +1060,14 @@ enum RowAct {
 /// The day's drinks, newest last, with the wheel to scroll them; Add a
 /// drink under them.
 fn list(ui: &mut Ui, st: &mut AppState, lay: &Layout, c: &Chart, pick: Option<u32>, now: LocalMinute) {
+    let locale = st.locale();
     let r = lay.list;
     let day: Vec<Drink> = st.store.caffeine.day(c.today.start).cloned().collect();
     let card = super::card::pill_card(st, lay.area);
     let glass = ui.c.look().material == Material::Glass;
     let mut act = None;
     if day.is_empty() {
-        ui.c.text("Nothing yet today.", Rect::new(r.x + ROW_PAD, r.y, (r.w - 2.0 * ROW_PAD).max(0.0), 20.0), &TextStyle::footnote().color(palette::TEXT_DIM));
+        ui.c.text(tr(locale, "Nothing yet today.", "今日暂无饮品记录。"), Rect::new(r.x + ROW_PAD, r.y, (r.w - 2.0 * ROW_PAD).max(0.0), 20.0), &TextStyle::footnote().color(palette::TEXT_DIM));
     } else {
         let s = &mut st.ui.caffeine;
         let max = (day.len() as f32 * ROW_H - r.h).max(0.0);
@@ -979,7 +1085,7 @@ fn list(ui: &mut Ui, st: &mut AppState, lay: &Layout, c: &Chart, pick: Option<u3
             if row.bottom() <= r.y || row.y >= r.bottom() {
                 continue;
             }
-            if let Some(a) = draw_row(ui, card, row, r, d, Some(d.id) == pick, c.late.contains(&d.id)) {
+            if let Some(a) = draw_row(ui, card, row, r, d, Some(d.id) == pick, c.late.contains(&d.id), locale) {
                 act = Some((d.id, a));
             }
         }
@@ -992,7 +1098,7 @@ fn list(ui: &mut Ui, st: &mut AppState, lay: &Layout, c: &Chart, pick: Option<u3
         }
         ui.c.unclip();
     }
-    if ui.pill(wid("caffeine.add"), lay.add, "Add a drink", Some(Icon::Plus), PillStyle::Primary(st.accent)).clicked {
+    if ui.pill(wid("caffeine.add"), lay.add, tr(locale, "Add a drink", "添加饮品"), Some(Icon::Plus), PillStyle::Primary(st.accent)).clicked {
         st.ui.caffeine.sheet = Some(Sheet::new(now, st.settings.caffeine.bean));
     }
     match act {
@@ -1005,7 +1111,8 @@ fn list(ui: &mut Ui, st: &mut AppState, lay: &Layout, c: &Chart, pick: Option<u3
 /// One of the day's drinks in the list (`r`, cut to the list's `clip`):
 /// its time, its title over its detail, its mg and a remove button; lit
 /// while picked. Its time is blue while picked, orange while late for bed.
-fn draw_row(ui: &mut Ui, card: Option<(Rect, f32)>, r: Rect, clip: Rect, d: &Drink, picked: bool, late: bool) -> Option<RowAct> {
+#[allow(clippy::too_many_arguments)]
+fn draw_row(ui: &mut Ui, card: Option<(Rect, f32)>, r: Rect, clip: Rect, d: &Drink, picked: bool, late: bool, locale: Locale) -> Option<RowAct> {
     let n = u64::from(d.id);
     let bg = r.inset(0.0, 1.0);
     let resp = ui.button(wid_n("caffeine.row", n), intersect(bg, clip));
@@ -1035,10 +1142,10 @@ fn draw_row(ui: &mut Ui, card: Option<(Rect, f32)>, r: Rect, clip: Rect, d: &Dri
     let mw = ui.c.measure(&mg, &small, 100.0).0.ceil();
     let right = rm_r.x - 2.0;
     let tx = r.x + ROW_PAD + 38.0;
-    let detail = d.detail();
+    let detail = drink_detail(d, locale);
     let line = if detail.is_empty() { Rect::new(tx, r.y, right - tx, r.h) } else { Rect::new(tx, r.y + 3.0, right - tx, 18.0) };
     ui.c.text(&mg, Rect::new(right - mw - 1.0, line.y, mw + 1.0, line.h), &small.right());
-    ui.c.text(d.title(), Rect::new(tx, line.y, (line.w - mw - 6.0).max(0.0), line.h), &TextStyle::body());
+    ui.c.text(drink_title(d, locale), Rect::new(tx, line.y, (line.w - mw - 6.0).max(0.0), line.h), &TextStyle::body());
     if !detail.is_empty() {
         ui.c.text(&detail, Rect::new(tx, r.y + 20.0, (right - tx).max(0.0), 15.0), &TextStyle::footnote().color(palette::TEXT_DIM));
     }
@@ -1218,8 +1325,9 @@ fn sheet(ui: &mut Ui, st: &mut AppState, area: Rect, now: LocalMinute) {
         }
     }
     let mut drawn = Act::Stay;
+    let locale = st.locale();
     match sh.kind {
-        None => kinds(ui, &mut sh, area, &mut drawn),
+        None => kinds(ui, &mut sh, area, locale, &mut drawn),
         Some(kind) => details(ui, st, &mut sh, kind, area, now, still, &mut drawn),
     }
     if act == Act::Stay {
@@ -1250,15 +1358,15 @@ fn buttons(area: Rect) -> (Rect, Rect) {
 }
 
 /// The sheet's first step: what kind of drink.
-fn kinds(ui: &mut Ui, sh: &mut Sheet, area: Rect, act: &mut Act) {
-    ui.c.text("Add a drink", Rect::new(area.x, area.y, area.w, 22.0), &TextStyle::headline());
+fn kinds(ui: &mut Ui, sh: &mut Sheet, area: Rect, locale: Locale, act: &mut Act) {
+    ui.c.text(tr(locale, "Add a drink", "添加饮品"), Rect::new(area.x, area.y, area.w, 22.0), &TextStyle::headline());
     for (i, (kind, r)) in Kind::PICK.iter().zip(kind_grid(area)).enumerate() {
-        if ui.pill(wid_n("caffeine.kind", i as u64), r, kind.name(), None, PillStyle::Neutral).clicked {
+        if ui.pill(wid_n("caffeine.kind", i as u64), r, kind_name(*kind, locale), None, PillStyle::Neutral).clicked {
             sh.pick(*kind);
         }
     }
     // Its one button at the right edge, where the next step has Add.
-    if ui.pill(wid("caffeine.back"), buttons(area).1, "Back", None, PillStyle::Utility).clicked {
+    if ui.pill(wid("caffeine.back"), buttons(area).1, tr(locale, "Back", "返回"), None, PillStyle::Utility).clicked {
         *act = Act::Close;
     }
 }
@@ -1267,22 +1375,24 @@ fn kinds(ui: &mut Ui, sh: &mut Sheet, area: Rect, act: &mut Act) {
 /// own's name and mg; when; what it leaves at bedtime; Back and Add.
 #[allow(clippy::too_many_arguments)]
 fn details(ui: &mut Ui, st: &mut AppState, sh: &mut Sheet, kind: Kind, area: Rect, now: LocalMinute, still: bool, act: &mut Act) {
+    let locale = st.locale();
     let title_st = TextStyle::headline();
-    let tw = ui.c.measure(kind.name(), &title_st, area.w).0.ceil();
-    ui.c.text(kind.name(), Rect::new(area.x, area.y, tw + 2.0, 22.0), &title_st);
-    let each = each_line(kind, sh.bean);
+    let title = kind_name(kind, locale);
+    let tw = ui.c.measure(title, &title_st, area.w).0.ceil();
+    ui.c.text(title, Rect::new(area.x, area.y, tw + 2.0, 22.0), &title_st);
+    let each = each_line(kind, sh.bean, locale);
     ui.c.text(&each, Rect::new(area.x + tw + 10.0, area.y + 1.0, (area.w - tw - 10.0).max(0.0), 22.0), &TextStyle::footnote().color(palette::TEXT_DIM));
     let label_st = TextStyle::body().color(palette::TEXT_DIM);
     let label = |ui: &mut Ui, y: f32, s: &str| ui.c.text(s, Rect::new(area.x, y, LABEL_W - 8.0, PILL_SMALL), &label_st);
     let cx = area.x + LABEL_W;
     let mut y = area.y + SHEET_TOP;
     if kind == Kind::Custom {
-        label(ui, y, "Name");
+        label(ui, y, tr(locale, "Name", "名称"));
         let field_id = wid(NAME_ID);
         if std::mem::take(&mut sh.focus) && !still {
             ui.focus_text(field_id, sh.name.chars().count());
         }
-        let resp = ui.text_input(field_id, Rect::new(cx, y, NAME_W, PILL_SMALL), &mut sh.name, "What you had", 40);
+        let resp = ui.text_input(field_id, Rect::new(cx, y, NAME_W, PILL_SMALL), &mut sh.name, tr(locale, "What you had", "饮品名称"), 40);
         if resp.submitted {
             *act = Act::Add;
         } else if resp.cancelled {
@@ -1291,17 +1401,17 @@ fn details(ui: &mut Ui, st: &mut AppState, sh: &mut Sheet, kind: Kind, area: Rec
             ui.key_focus(wid(SHEET_ID), true);
         }
         y += SHEET_ROW;
-        label(ui, y, "Caffeine");
+        label(ui, y, tr(locale, "Caffeine", "咖啡因"));
         let d = stepper(ui, "caffeine.mg", cx, y, &format!("{} mg", sh.mg), sh.mg > OWN_MIN, sh.mg < OWN_MAX);
         sh.step_mg(d);
     } else {
-        label(ui, y, "How many");
-        let d = stepper(ui, "caffeine.amount", cx, y, &kind.unit().count(sh.amount), sh.amount > 1, sh.amount < MAX_AMOUNT);
+        label(ui, y, tr(locale, "How many", "份量"));
+        let d = stepper(ui, "caffeine.amount", cx, y, &unit_count(kind.unit(), sh.amount, locale), sh.amount > 1, sh.amount < MAX_AMOUNT);
         sh.step_amount(d);
         if kind.shots() {
             y += SHEET_ROW;
-            label(ui, y, "Beans");
-            let names: Vec<String> = Bean::ALL.iter().map(|b| format!("{} {:.0}", b.name(), b.mg_per_shot())).collect();
+            label(ui, y, tr(locale, "Beans", "咖啡豆"));
+            let names: Vec<String> = Bean::ALL.iter().map(|b| format!("{} {:.0}", bean_name(*b, locale), b.mg_per_shot())).collect();
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             let sel = Bean::ALL.iter().position(|b| *b == sh.bean).unwrap_or(0);
             if let Some(i) = super::settings::picker(ui, "caffeine.bean", cx, y, PILL_SMALL, &names, sel) {
@@ -1313,7 +1423,7 @@ fn details(ui: &mut Ui, st: &mut AppState, sh: &mut Sheet, kind: Kind, area: Rec
         }
     }
     y += SHEET_ROW;
-    label(ui, y, "Time");
+    label(ui, y, tr(locale, "Time", "时间"));
     let at = sh.at(now);
     let earlier = Rect::new(cx, y, TIME_BTN_W, PILL_SMALL);
     let shown = Rect::new(earlier.right(), y, TIME_W, PILL_SMALL);
@@ -1325,30 +1435,33 @@ fn details(ui: &mut Ui, st: &mut AppState, sh: &mut Sheet, kind: Kind, area: Rec
     if pill_if(ui, "caffeine.later", later, "+15", None, at < sh.day + DAY - 1) {
         sh.shift(now, 15);
     }
-    if ui.pill(wid("caffeine.now"), Rect::new(later.right() + PILL_GAP, y, NOW_W, PILL_SMALL), "Now", None, PillStyle::Utility).clicked {
+    if ui.pill(wid("caffeine.now"), Rect::new(later.right() + PILL_GAP, y, NOW_W, PILL_SMALL), tr(locale, "Now", "现在"), None, PillStyle::Utility).clicked {
         sh.at = None;
     }
     y += SHEET_ROW + 4.0;
-    let (line, warn) = effect(sh.mg(), sh.at(now), sh.day, &st.settings.caffeine);
+    let (line, warn) = effect(sh.mg(), sh.at(now), sh.day, &st.settings.caffeine, locale);
     ui.c.text(&line, Rect::new(area.x, y, area.w, 18.0), &TextStyle::body());
     if let Some(warn) = warn {
         ui.c.text(&warn, Rect::new(area.x, y + 20.0, area.w, 18.0), &TextStyle::body().color(palette::ORANGE));
     }
     let (back, add_r) = buttons(area);
-    if ui.pill(wid("caffeine.back"), back, "Back", None, PillStyle::Utility).clicked {
+    if ui.pill(wid("caffeine.back"), back, tr(locale, "Back", "返回"), None, PillStyle::Utility).clicked {
         sh.kind = None;
     }
-    if ui.pill(wid("caffeine.sheet.add"), add_r, "Add", None, PillStyle::Primary(st.accent)).clicked {
+    if ui.pill(wid("caffeine.sheet.add"), add_r, tr(locale, "Add", "添加"), None, PillStyle::Primary(st.accent)).clicked {
         *act = Act::Add;
     }
 }
 
 /// What one of a kind holds, beside its name: "1 shot is 105 mg" (with the
 /// beans picked), "1 sachet is 40 mg"; nothing for Your own.
-fn each_line(kind: Kind, bean: Bean) -> String {
+fn each_line(kind: Kind, bean: Bean, locale: Locale) -> String {
     match kind {
         Kind::Custom | Kind::Other => String::new(),
-        k => format!("{} is {:.0} mg", k.unit().count(1), k.mg(1, bean)),
+        k => match locale {
+            Locale::En => format!("{} is {:.0} mg", k.unit().count(1), k.mg(1, bean)),
+            Locale::ZhCn => format!("每 {} 约含 {:.0} mg", unit_count(k.unit(), 1, locale), k.mg(1, bean)),
+        },
     }
 }
 
@@ -1356,18 +1469,30 @@ fn each_line(kind: Kind, bean: Bean) -> String {
 /// warning under it when the drink is late for bed (`caffeine::late_for_bed`,
 /// as the chart and the list call it): at or after bedtime, after its own
 /// last call, or too strong for any time of the day.
-fn effect(mg: f64, at: LocalMinute, day: LocalMinute, prefs: &Prefs) -> (String, Option<String>) {
+fn effect(mg: f64, at: LocalMinute, day: LocalMinute, prefs: &Prefs, locale: Locale) -> (String, Option<String>) {
     let p = prefs.sane();
     let (k, limit) = (p.k(), f64::from(p.bed_limit_mg));
     let bed = bed_of(day, p.bedtime);
     if at >= bed {
-        return (format!("Adds {} mg", mg_text(mg)), Some(format!("After bedtime ({})", hhmm(bed))));
+        return match locale {
+            Locale::En => (format!("Adds {} mg", mg_text(mg)), Some(format!("After bedtime ({})", hhmm(bed)))),
+            Locale::ZhCn => (format!("增加 {} mg", mg_text(mg)), Some(format!("已过就寝时间（{}）", hhmm(bed)))),
+        };
     }
     let left = in_body(mg, (bed - at) as f64 / 60.0, k);
-    let line = format!("Adds {} mg \u{b7} {} mg of it left at bedtime ({})", mg_text(mg), mg_text(left), hhmm(bed));
+    let line = match locale {
+        Locale::En => format!("Adds {} mg \u{b7} {} mg of it left at bedtime ({})", mg_text(mg), mg_text(left), hhmm(bed)),
+        Locale::ZhCn => format!("增加 {} mg \u{b7} 就寝时（{}）仍残留 {} mg", mg_text(mg), hhmm(bed), mg_text(left)),
+    };
     let warn = late_for_bed(&p, bed, mg, at).then(|| match last_call_hours(mg, k, limit).map(|h| bed - (h * 60.0).ceil() as i64) {
-        Some(call) if call >= day => format!("After this drink's last call ({})", hhmm(call)),
-        _ => format!("Too strong for a {} bed", hhmm(bed)),
+        Some(call) if call >= day => match locale {
+            Locale::En => format!("After this drink's last call ({})", hhmm(call)),
+            Locale::ZhCn => format!("已过该饮品的末杯时间（{}）", hhmm(call)),
+        },
+        _ => match locale {
+            Locale::En => format!("Too strong for a {} bed", hhmm(bed)),
+            Locale::ZhCn => format!("咖啡因过高（{} 就寝）", hhmm(bed)),
+        },
     });
     (line, warn)
 }
@@ -1570,38 +1695,44 @@ mod tests {
         let prefs = Prefs::default();
         let mut log = Log::default();
         let t = Today::of(&log, &prefs, at(9, 10));
-        assert_eq!(summary(&t, &prefs), ("0 mg".into(), " of 400 today".into(), false));
+        assert_eq!(summary(&t, &prefs, Locale::En), ("0 mg".into(), " of 400 today".into(), false));
+        assert_eq!(summary(&t, &prefs, Locale::ZhCn), ("0 mg".into(), " / 今日上限 400 mg".into(), false));
         // No drink yet: a 2-shot Americano's last call, 12:07, is ahead.
-        let (line, warn) = last_call_line(&t, at(9, 10));
+        let (line, warn) = last_call_line(&t, at(9, 10), Locale::En);
         assert!(line.starts_with("Last call 12:0") && !warn, "{line}");
+        let (zh_line, zh_warn) = last_call_line(&t, at(9, 10), Locale::ZhCn);
+        assert!(zh_line.starts_with("末杯截止 12:0") && !zh_warn, "{zh_line}");
         assert_eq!(t.usual.phrase, "a 2-shot Americano");
         log.add(drink(at(7, 30), Kind::Sachet, 1, None));
         log.add(drink(at(10, 15), Kind::KopiSusu, 2, Some(Bean::Blend)));
         log.add(drink(at(12, 0), Kind::Americano, 2, Some(Bean::Arabica)));
         let t = Today::of(&log, &prefs, at(15, 42));
-        assert_eq!(summary(&t, &prefs), ("3 drinks \u{b7} 400 mg".into(), " of 400 today".into(), false));
-        let (line, warn) = last_call_line(&t, at(15, 42));
+        assert_eq!(summary(&t, &prefs, Locale::En), ("3 drinks \u{b7} 400 mg".into(), " of 400 today".into(), false));
+        assert_eq!(summary(&t, &prefs, Locale::ZhCn), ("3 杯 \u{b7} 400 mg".into(), " / 今日上限 400 mg".into(), false));
+        let (line, warn) = last_call_line(&t, at(15, 42), Locale::En);
         assert!(line.starts_with("Last call was 12:0") && warn, "{line}");
         log.add(drink(at(16, 0), Kind::Tea, 1, None));
         let t = Today::of(&log, &prefs, at(16, 5));
-        assert_eq!(summary(&t, &prefs).1, " \u{b7} over your 400 mg");
+        assert_eq!(summary(&t, &prefs, Locale::En).1, " \u{b7} over your 400 mg");
+        assert_eq!(summary(&t, &prefs, Locale::ZhCn).1, " \u{b7} 超出 400 mg 上限");
         // Green tea most often: it never leaves 35 mg at bedtime.
         let mut tea = Log::default();
         for h in [8, 11, 14] {
             tea.add(drink(at(h, 0), Kind::GreenTea, 1, None));
         }
         let t = Today::of(&tea, &prefs, at(15, 0));
-        assert_eq!(summary(&t, &prefs).0, "3 drinks \u{b7} 84 mg");
-        assert_eq!(last_call_line(&t, at(15, 0)), ("No last call".into(), false));
+        assert_eq!(summary(&t, &prefs, Locale::En).0, "3 drinks \u{b7} 84 mg");
+        assert_eq!(last_call_line(&t, at(15, 0), Locale::En), ("No last call".into(), false));
+        assert_eq!(last_call_line(&t, at(15, 0), Locale::ZhCn), ("无末杯限制".into(), false));
         // Strong lattes most often: no time today is early enough.
         let mut strong = Log::default();
         for h in [8, 13] {
             strong.add(drink(at(h, 0), Kind::Latte, 3, Some(Bean::Robusta)));
         }
         let t = Today::of(&strong, &prefs, at(15, 0));
-        assert_eq!(last_call_line(&t, at(15, 0)), ("Too strong for a 23:00 bed".into(), true));
+        assert_eq!(last_call_line(&t, at(15, 0), Locale::En), ("Too strong for a 23:00 bed".into(), true));
         let one = Today::of(&{ let mut l = Log::default(); l.add(drink(at(8, 0), Kind::Tea, 1, None)); l }, &prefs, at(9, 0));
-        assert_eq!(summary(&one, &prefs).0, "1 drink \u{b7} 47 mg");
+        assert_eq!(summary(&one, &prefs, Locale::En).0, "1 drink \u{b7} 47 mg");
         // Nothing in the body is 0 mg, not "-0" (an empty sum is -0.0).
         assert_eq!(mg_text(Log::default().in_body_at(at(23, 0), prefs.k())), "0");
         assert_eq!((mg_text(-0.3), mg_text(34.6)), ("0".into(), "35".into()));
@@ -1729,22 +1860,26 @@ mod tests {
     fn the_sheet_says_what_the_drink_leaves_at_bedtime() {
         let prefs = Prefs::default();
         let day = day_start(at(15, 42));
-        let (line, warn) = effect(150.0, at(11, 0), day, &prefs);
+        let (line, warn) = effect(150.0, at(11, 0), day, &prefs, Locale::En);
         assert!(line.starts_with("Adds 150 mg \u{b7} ") && line.ends_with(" mg of it left at bedtime (23:00)") && warn.is_none(), "{line}");
-        let (_, warn) = effect(210.0, at(15, 42), day, &prefs);
+        let (zh_line, zh_warn) = effect(150.0, at(11, 0), day, &prefs, Locale::ZhCn);
+        assert!(zh_line.starts_with("增加 150 mg \u{b7} 就寝时（23:00）仍残留 ") && zh_warn.is_none(), "{zh_line}");
+        let (_, warn) = effect(210.0, at(15, 42), day, &prefs, Locale::En);
         assert!(warn.as_deref().is_some_and(|w| w.starts_with("After this drink's last call (09:")), "{warn:?}");
-        assert_eq!(effect(480.0, at(7, 0), day, &prefs).1.as_deref(), Some("Too strong for a 23:00 bed"));
-        assert_eq!(effect(75.0, at(23, 30), day, &prefs), ("Adds 75 mg".into(), Some("After bedtime (23:00)".into())));
+        assert_eq!(effect(480.0, at(7, 0), day, &prefs, Locale::En).1.as_deref(), Some("Too strong for a 23:00 bed"));
+        assert_eq!(effect(75.0, at(23, 30), day, &prefs, Locale::En), ("Adds 75 mg".into(), Some("After bedtime (23:00)".into())));
+        assert_eq!(effect(75.0, at(23, 30), day, &prefs, Locale::ZhCn), ("增加 75 mg".into(), Some("已过就寝时间（23:00）".into())));
         // An espresso just before bed: little of it is in by then, but it's late.
-        assert_eq!(effect(75.0, at(22, 50), day, &prefs).1.as_deref(), Some("After this drink's last call (17:07)"));
-        assert_eq!(each_line(Kind::KopiSusu, Bean::Blend), "1 shot is 105 mg");
-        assert_eq!(each_line(Kind::Sachet, Bean::Blend), "1 sachet is 40 mg");
-        assert_eq!(each_line(Kind::Custom, Bean::Blend), "");
+        assert_eq!(effect(75.0, at(22, 50), day, &prefs, Locale::En).1.as_deref(), Some("After this drink's last call (17:07)"));
+        assert_eq!(each_line(Kind::KopiSusu, Bean::Blend, Locale::En), "1 shot is 105 mg");
+        assert_eq!(each_line(Kind::KopiSusu, Bean::Blend, Locale::ZhCn), "每 1 份浓缩 约含 105 mg");
+        assert_eq!(each_line(Kind::Sachet, Bean::Blend, Locale::En), "1 sachet is 40 mg");
+        assert_eq!(each_line(Kind::Custom, Bean::Blend, Locale::En), "");
         // Late is what the chart and the top line call late, whatever the time.
         let t = Today::of(&Log::default(), &prefs, at(15, 42));
         for m in (0..DAY).step_by(10) {
             for mg in [47.0, 150.0, 210.0] {
-                assert_eq!(effect(mg, day + m, day, &prefs).1.is_some(), t.late(&prefs, mg, day + m), "{mg} mg at {}", hhmm(day + m));
+                assert_eq!(effect(mg, day + m, day, &prefs, Locale::En).1.is_some(), t.late(&prefs, mg, day + m), "{mg} mg at {}", hhmm(day + m));
             }
         }
     }
@@ -1790,7 +1925,7 @@ mod tests {
             assert!(st.ui.caffeine.still);
         }
         let t = Today::of(&st.store.caffeine, &st.settings.caffeine, local_minute(&st.local));
-        assert!(t.over_day_limit && last_call_line(&t, local_minute(&st.local)).0 == "Too strong for a 23:00 bed");
+        assert!(t.over_day_limit && last_call_line(&t, local_minute(&st.local), Locale::En).0 == "Too strong for a 23:00 bed");
         assert!(st.store.caffeine.drinks.first().is_some_and(|d| d.at < t.start), "yesterday's cold brew counts");
     }
 }

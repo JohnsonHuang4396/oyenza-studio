@@ -20,6 +20,7 @@ use crate::services::stocks::{Trouble, Watch};
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, KeyInput, PillStyle, Ui, WidgetId, PILL_SMALL};
 use poni_core::geom::{lerp, palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 use poni_core::stocks::{self, Board, Quote, Range, Trend, INDEX};
 use poni_core::svgpath::Seg;
 
@@ -161,7 +162,7 @@ pub fn picture(st: &mut AppState, shows: Picture, now: f64) {
     let mut board = stocks::sample(&st.day_key(), 13 * 60 + 40);
     board.at = st.unix - 8;
     board.t = board.at - board.delay_s;
-    let today = poni_core::agenda::day_num(&st.day_key()).unwrap_or(0);
+    let today = poni_core::datetime::day_num(&st.day_key()).unwrap_or(0);
     let bbca = board.quote("BBCA").map_or(4_940.0, |q| q.price);
     st.stocks.years.insert("BBCA".into(), stocks::sample_history("BBCA", today, bbca));
     st.stocks.board = Some(board);
@@ -255,6 +256,7 @@ fn list(ui: &mut Ui, st: &mut AppState, r: Rect, dt: f32, moving: &mut bool) {
     let content_h = n as f32 * ROW_H + ADD_H;
     let max_scroll = (content_h - r.h).max(0.0);
     let card = super::card::pill_card(st, r);
+    let locale = st.locale();
     let accent = st.accent;
     let (board, names) = (st.stocks.board.as_ref(), st.stocks.names.as_deref());
     let (wl, s) = (&mut st.store.stocks, &mut st.ui.stocks);
@@ -351,13 +353,13 @@ fn list(ui: &mut Ui, st: &mut AppState, r: Rect, dt: f32, moving: &mut bool) {
     // where the prices come from.
     let add = Rect::new(r.x, top + n as f32 * ROW_H, r.w, ADD_H);
     let line = Rect::new(add.x + ROW_PAD, add.y + 4.0, add.w - 2.0 * ROW_PAD, 22.0);
-    let edit_label = if s.editing { "Done" } else { "Edit" };
+    let edit_label = if s.editing { tr(locale, "Done", "完成") } else { tr(locale, "Edit", "编辑") };
     let edit_st = TextStyle::body().weight(Weight::Semibold).right();
     let ew = ui.c.measure(edit_label, &edit_st, 100.0).0.ceil();
     let edit_r = Rect::new(line.right() - ew - 8.0, line.y - 3.0, ew + 16.0, line.h + 6.0);
     let mut start_add = false;
     if wl.full() {
-        ui.c.text("Your list is full: 10 stocks", line, &TextStyle::footnote().color(palette::TEXT_FAINT));
+        ui.c.text(tr(locale, "Your list is full: 10 stocks", "自选已满（最多 10 只）"), line, &TextStyle::footnote().color(palette::TEXT_FAINT));
     } else if !s.editing {
         let add_r = Rect::new(add.x, line.y - 3.0, (edit_r.x - add.x - 8.0).max(0.0), line.h + 6.0);
         let resp = ui.button(wid("stocks.add"), add_r);
@@ -367,7 +369,7 @@ fn list(ui: &mut Ui, st: &mut AppState, r: Rect, dt: f32, moving: &mut bool) {
         let cy = line.center().y;
         ui.c.fill_circle(Point::new(line.x + 9.0, cy), 9.0, accent.with_alpha(0.20));
         ui.c.icon(Icon::Plus, Rect::from_center(Point::new(line.x + 9.0, cy), 13.0, 13.0), accent);
-        ui.c.text("Add a stock", Rect::new(line.x + 26.0, line.y, line.w - 26.0 - ew - 20.0, line.h), &TextStyle::body().weight(Weight::Semibold).color(accent));
+        ui.c.text(tr(locale, "Add a stock", "添加股票"), Rect::new(line.x + 26.0, line.y, line.w - 26.0 - ew - 20.0, line.h), &TextStyle::body().weight(Weight::Semibold).color(accent));
         start_add = resp.clicked;
     }
     if !wl.codes.is_empty() || s.editing {
@@ -380,7 +382,7 @@ fn list(ui: &mut Ui, st: &mut AppState, r: Rect, dt: f32, moving: &mut bool) {
             save |= !s.editing;
         }
     }
-    let credit = "Prices from oyenza.trade, 10 min behind IDX";
+    let credit = tr(locale, "Prices from oyenza.trade, 10 min behind IDX", "行情源自 oyenza.trade，延迟 10 分钟");
     ui.c.text(credit, Rect::new(line.x, add.y + 28.0, line.w, 14.0), &TextStyle::caption().color(palette::TEXT_FAINT));
 
     // The list fades out at an edge that scrolls further.
@@ -583,9 +585,11 @@ fn fade(ui: &mut Ui, r: Rect, top: bool) {
 // ---------------------------------------------------------------- the search
 
 fn search(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let locale = st.locale();
     let accent = st.accent;
     let id = wid("stocks.search");
-    let cancel_w = ui.pill_width("Cancel", false, true);
+    let cancel_label = tr(locale, "Cancel", "取消");
+    let cancel_w = ui.pill_width(cancel_label, false, true);
     let cancel = Rect::new(r.right() - cancel_w, r.y + (FIELD_H - PILL_SMALL) / 2.0, cancel_w, PILL_SMALL);
     let field = Rect::new(r.x, r.y, (cancel.x - 8.0 - r.x).max(0.0), FIELD_H);
     let card = super::card::pill_card(st, r);
@@ -608,7 +612,8 @@ fn search(ui: &mut Ui, st: &mut AppState, r: Rect) {
             _ => true,
         });
     }
-    let resp = ui.text_input_row(id, field, &mut s.query, "Code or name, like BBCA or Telkom", 32, accent, Some(Icon::Search));
+    let placeholder = tr(locale, "Code or name, like BBCA or Telkom", "输入代码或名称，如 BBCA 或 Telkom");
+    let resp = ui.text_input_row(id, field, &mut s.query, placeholder, 32, accent, Some(Icon::Search));
     if resp.changed {
         s.hit = 0;
     }
@@ -625,22 +630,31 @@ fn search(ui: &mut Ui, st: &mut AppState, r: Rect) {
     if resp.submitted {
         chosen = results.get(s.hit).map(|p| p.0.clone()).or(typed.clone());
     }
-    let cancelled = ui.pill(wid("stocks.cancel"), cancel, "Cancel", None, PillStyle::Utility).clicked || resp.cancelled;
+    let cancelled = ui.pill(wid("stocks.cancel"), cancel, cancel_label, None, PillStyle::Utility).clicked || resp.cancelled;
 
     let top = r.y + FIELD_H + 8.0;
     let hint_r = Rect::new(r.x + 4.0, top + 2.0, r.w - 8.0, 34.0);
     let hint = TextStyle::footnote().color(palette::TEXT_DIM).wrap().top();
     if results.is_empty() {
         let line = match (&names, st.stocks.names_failed) {
-            (_, _) if st.store.stocks.full() => "Your list is full: remove a stock first.".to_string(),
-            (None, false) => "Getting every listed stock from oyenza.trade\u{2026}".to_string(),
-            (_, _) if s.query.trim().is_empty() => "Type a code or a company's name.".to_string(),
-            (_, _) if code.as_ref().is_some_and(|c| st.store.stocks.has(c)) => format!("{} is on your list already.", code.unwrap_or_default()),
+            (_, _) if st.store.stocks.full() => tr(locale, "Your list is full: remove a stock first.", "自选已满，请先移除一只股票。").to_string(),
+            (None, false) => tr(locale, "Getting every listed stock from oyenza.trade\u{2026}", "正在从 oyenza.trade 获取股票列表\u{2026}").to_string(),
+            (_, _) if s.query.trim().is_empty() => tr(locale, "Type a code or a company's name.", "请输入股票代码或公司名称。").to_string(),
+            (_, _) if code.as_ref().is_some_and(|c| st.store.stocks.has(c)) => {
+                let c = code.unwrap_or_default();
+                match locale {
+                    Locale::En => format!("{c} is on your list already."),
+                    Locale::ZhCn => format!("{c} 已在自选列表中。"),
+                }
+            }
             (None, true) => match &typed {
-                Some(c) => format!("Couldn't get the list of stocks. Press Enter to add {c}."),
-                None => "Couldn't get the list of stocks. Type a code, like BBCA, and press Enter.".to_string(),
+                Some(c) => match locale {
+                    Locale::En => format!("Couldn't get the list of stocks. Press Enter to add {c}."),
+                    Locale::ZhCn => format!("无法获取股票列表，按回车直接添加 {c}。"),
+                },
+                None => tr(locale, "Couldn't get the list of stocks. Type a code, like BBCA, and press Enter.", "无法获取股票列表，请输入代码（如 BBCA）并按回车。").to_string(),
             },
-            _ => "No listed stock by that code or name.".to_string(),
+            _ => tr(locale, "No listed stock by that code or name.", "未找到匹配代码或名称的股票。").to_string(),
         };
         ui.c.text(&line, hint_r, &hint);
     }
@@ -684,6 +698,7 @@ fn close_search(ui: &mut Ui, s: &mut StocksUi) {
 // ---------------------------------------------------------------- the stock
 
 fn detail(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let locale = st.locale();
     let pick = st.store.stocks.pick.clone();
     let range = st.store.stocks.range;
     let index = pick == INDEX;
@@ -699,7 +714,7 @@ fn detail(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let name = q.map(|q| q.name.clone()).or_else(|| st.stocks.names.as_ref().and_then(|n| n.name(&pick).map(str::to_string))).unwrap_or_else(|| if index { "IDX Composite".into() } else { String::new() });
     let name_r = Rect::new(title.x + cw + 8.0, title.y + 1.0, (seg_x - title.x - cw - 18.0).max(0.0), title.h);
     ui.c.text(&name, name_r, &TextStyle::headline().color(palette::TEXT_DIM));
-    if let Some(pick_range) = range_control(ui, Rect::new(seg_x, title.y, r.right() - seg_x, SEG_H), range) {
+    if let Some(pick_range) = range_control(ui, Rect::new(seg_x, title.y, r.right() - seg_x, SEG_H), range, locale) {
         st.store.stocks.range = pick_range;
         st.save();
     }
@@ -708,10 +723,16 @@ fn detail(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let q = board.and_then(|b| b.quote(&pick));
     let Some(q) = q else {
         let line = match (board, st.stocks.trouble) {
-            (None, Some(t)) => trouble_text(t).to_string(),
-            (None, None) => "Getting prices from oyenza.trade\u{2026}".to_string(),
-            (Some(b), _) if b.missing.contains(&pick) => format!("oyenza.trade doesn't list {pick}."),
-            (Some(_), _) => format!("Getting {pick}\u{2026}"),
+            (None, Some(t)) => trouble_text(t, locale).to_string(),
+            (None, None) => tr(locale, "Getting prices from oyenza.trade\u{2026}", "正在从 oyenza.trade 获取行情\u{2026}").to_string(),
+            (Some(b), _) if b.missing.contains(&pick) => match locale {
+                Locale::En => format!("oyenza.trade doesn't list {pick}."),
+                Locale::ZhCn => format!("oyenza.trade 未收录 {pick}。"),
+            },
+            (Some(_), _) => match locale {
+                Locale::En => format!("Getting {pick}\u{2026}"),
+                Locale::ZhCn => format!("正在获取 {pick}\u{2026}"),
+            },
         };
         let m = Rect::new(r.x, r.y + CHART_Y, r.w, CHART_H);
         ui.c.text(&line, m, &TextStyle::footnote().color(palette::TEXT_DIM).center().wrap());
@@ -757,10 +778,10 @@ fn detail(ui: &mut Ui, st: &mut AppState, r: Rect) {
     } else {
         let msg = match range {
             // Before the bell, or (the day the feed starts keeping lines) a first point.
-            Range::Day if line.values.is_empty() => "The day's line starts at the opening bell.",
-            Range::Day => "The day's line fills in as IDX trades.",
-            _ if st.stocks.no_year.contains(&pick) => "No chart for this range yet.",
-            _ => "Getting the year from oyenza.trade\u{2026}",
+            Range::Day if line.values.is_empty() => tr(locale, "The day's line starts at the opening bell.", "开盘后开始绘制当日走势。"),
+            Range::Day => tr(locale, "The day's line fills in as IDX trades.", "当日走势将随 IDX 交易实时更新。"),
+            _ if st.stocks.no_year.contains(&pick) => tr(locale, "No chart for this range yet.", "暂无该区间走势数据。"),
+            _ => tr(locale, "Getting the year from oyenza.trade\u{2026}", "正在从 oyenza.trade 获取年度数据\u{2026}"),
         };
         ui.c.text(msg, chart, &TextStyle::footnote().color(palette::TEXT_FAINT).center());
     }
@@ -815,11 +836,20 @@ fn detail(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let room = Rect::new(axis.x + aw + 10.0, axis.y, (axis.w - aw - bw - 20.0).max(0.0), axis.h);
     ui.c.text(&status, room, &TextStyle::caption().color(if warn { palette::ORANGE } else { palette::TEXT_FAINT }).center());
 
-    stats(ui, &q, Rect::new(r.x, r.y + STATS_Y, r.w, (r.h - STATS_Y).max(2.0 * STAT_H)));
+    stats(ui, &q, Rect::new(r.x, r.y + STATS_Y, r.w, (r.h - STATS_Y).max(2.0 * STAT_H)), locale);
+}
+
+fn range_label(range: Range, locale: Locale) -> &'static str {
+    match range {
+        Range::Day => tr(locale, "1D", "日"),
+        Range::Month => tr(locale, "1M", "1月"),
+        Range::HalfYear => tr(locale, "6M", "6月"),
+        Range::Year => tr(locale, "1Y", "1年"),
+    }
 }
 
 /// The four ranges as a small segmented control; the one clicked, if any.
-fn range_control(ui: &mut Ui, r: Rect, now: Range) -> Option<Range> {
+fn range_control(ui: &mut Ui, r: Rect, now: Range, locale: Locale) -> Option<Range> {
     let mut out = None;
     for (i, range) in Range::ALL.into_iter().enumerate() {
         let seg = Rect::new(r.x + i as f32 * SEG_W, r.y, SEG_W, r.h);
@@ -831,7 +861,7 @@ fn range_control(ui: &mut Ui, r: Rect, now: Range) -> Option<Range> {
             ui.c.fill_rrect(seg.inset(1.0, 0.0), r.h / 2.0, Color::white(0.07));
         }
         let c = if on || resp.hovered { palette::TEXT } else { palette::TEXT_DIM };
-        ui.c.text(range.label(), seg, &TextStyle::footnote().weight(Weight::Semibold).center().color(c));
+        ui.c.text(range_label(range, locale), seg, &TextStyle::footnote().weight(Weight::Semibold).center().color(c));
         if resp.clicked && !on {
             out = Some(range);
         }
@@ -840,32 +870,32 @@ fn range_control(ui: &mut Ui, r: Rect, now: Range) -> Option<Range> {
 }
 
 /// The day's numbers under the chart: four to a row, each label over its value.
-fn stats(ui: &mut Ui, q: &Quote, r: Rect) {
+fn stats(ui: &mut Ui, q: &Quote, r: Rect, locale: Locale) {
     let index = q.is_index();
     let dash = || "\u{2014}".to_string();
     let p = |v: Option<f64>| v.map_or_else(dash, |v| stocks::fmt_price(v, index));
     let cells: Vec<(&str, String)> = if index {
         vec![
-            ("Open", p(q.open)),
-            ("High", p(q.high)),
-            ("Low", p(q.low)),
-            ("Prev close", p(Some(q.prev))),
-            ("52W high", p(q.w52.map(|w| w.1))),
-            ("52W low", p(q.w52.map(|w| w.0))),
+            (tr(locale, "Open", "开盘"), p(q.open)),
+            (tr(locale, "High", "最高"), p(q.high)),
+            (tr(locale, "Low", "最低"), p(q.low)),
+            (tr(locale, "Prev close", "昨收"), p(Some(q.prev))),
+            (tr(locale, "52W high", "52周最高"), p(q.w52.map(|w| w.1))),
+            (tr(locale, "52W low", "52周最低"), p(q.w52.map(|w| w.0))),
         ]
     } else {
         // Stocks' own set (the previous close is the dotted line and the
         // change), with the rupiah traded where Stocks has the P/E: the
         // answers carry no P/E, as they need no sign-in on oyenza.trade.
         vec![
-            ("Open", p(q.open)),
-            ("High", p(q.high)),
-            ("Low", p(q.low)),
-            ("Volume", q.volume.map_or_else(dash, stocks::fmt_big)),
-            ("Mkt cap", q.mcap.map_or_else(dash, stocks::fmt_cap)),
-            ("Value", q.value.map_or_else(dash, stocks::fmt_cap)),
-            ("52W high", p(q.w52.map(|w| w.1))),
-            ("52W low", p(q.w52.map(|w| w.0))),
+            (tr(locale, "Open", "开盘"), p(q.open)),
+            (tr(locale, "High", "最高"), p(q.high)),
+            (tr(locale, "Low", "最低"), p(q.low)),
+            (tr(locale, "Volume", "成交量"), q.volume.map_or_else(dash, stocks::fmt_big)),
+            (tr(locale, "Mkt cap", "总市值"), q.mcap.map_or_else(dash, stocks::fmt_cap)),
+            (tr(locale, "Value", "成交额"), q.value.map_or_else(dash, stocks::fmt_cap)),
+            (tr(locale, "52W high", "52周最高"), p(q.w52.map(|w| w.1))),
+            (tr(locale, "52W low", "52周最低"), p(q.w52.map(|w| w.0))),
         ]
     };
     let gap = 8.0;
@@ -885,26 +915,33 @@ fn stats(ui: &mut Ui, q: &Quote, r: Rect) {
 /// The line under the title: where the exchange stands, or why the prices
 /// stopped; true when it's a warning.
 fn status_line(st: &AppState, board: Option<&Board>) -> (String, bool) {
+    let locale = st.locale();
     match (board, st.stocks.trouble) {
-        (Some(b), Some(t)) => (format!("{} \u{b7} prices from {}", trouble_word(t), stocks::wib_clock(b.t)), true),
-        (Some(b), None) => (b.status(st.unix), b.stale),
+        (Some(b), Some(t)) => {
+            let text = match locale {
+                Locale::En => format!("{} \u{b7} prices from {}", trouble_word(t, locale), stocks::wib_clock(b.t)),
+                Locale::ZhCn => format!("{} \u{b7} 行情时间 {}", trouble_word(t, locale), stocks::wib_clock(b.t)),
+            };
+            (text, true)
+        }
+        (Some(b), None) => (b.status_for(st.unix, locale), b.stale),
         (None, _) => (String::new(), false),
     }
 }
 
-fn trouble_word(t: Trouble) -> &'static str {
+fn trouble_word(t: Trouble, locale: Locale) -> &'static str {
     match t {
-        Trouble::Offline => "Offline",
-        Trouble::Paused => "Paused on oyenza.trade",
-        Trouble::Server => "oyenza.trade didn't answer",
+        Trouble::Offline => tr(locale, "Offline", "离线"),
+        Trouble::Paused => tr(locale, "Paused on oyenza.trade", "oyenza.trade 已暂停"),
+        Trouble::Server => tr(locale, "oyenza.trade didn't answer", "oyenza.trade 无响应"),
     }
 }
 
-fn trouble_text(t: Trouble) -> &'static str {
+fn trouble_text(t: Trouble, locale: Locale) -> &'static str {
     match t {
-        Trouble::Offline => "Can't reach oyenza.trade. The prices come once you're back online.",
-        Trouble::Paused => "oyenza.trade has its live prices paused for now. Trying again in a few minutes.",
-        Trouble::Server => "oyenza.trade didn't answer properly. Trying again soon.",
+        Trouble::Offline => tr(locale, "Can't reach oyenza.trade. The prices come once you're back online.", "无法连接 oyenza.trade，联网后将自动更新行情。"),
+        Trouble::Paused => tr(locale, "oyenza.trade has its live prices paused for now. Trying again in a few minutes.", "oyenza.trade 暂停实时行情，稍后将自动重试。"),
+        Trouble::Server => tr(locale, "oyenza.trade didn't answer properly. Trying again soon.", "oyenza.trade 响应异常，稍后将自动重试。"),
     }
 }
 
@@ -1015,5 +1052,20 @@ fn lerp_color(a: Option<Color>, b: Option<Color>, t: f32) -> Color {
         (_, Some(b)) => b,
         (Some(a), None) => a,
         _ => Color::white(0.36),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bilingual_stocks_ranges_and_trouble_copy() {
+        assert_eq!(range_label(Range::Day, Locale::En), "1D");
+        assert_eq!(range_label(Range::Day, Locale::ZhCn), "日");
+        assert_eq!(range_label(Range::Year, Locale::ZhCn), "1年");
+        assert_eq!(trouble_word(Trouble::Offline, Locale::En), "Offline");
+        assert_eq!(trouble_word(Trouble::Offline, Locale::ZhCn), "离线");
+        assert!(trouble_text(Trouble::Paused, Locale::ZhCn).contains("oyenza.trade"));
     }
 }

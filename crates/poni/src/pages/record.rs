@@ -17,6 +17,7 @@ use crate::icons::Icon;
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, PillStyle, Ui, PILL_GAP, PILL_REGULAR, PILL_SMALL};
 use poni_core::geom::{palette, Color, Point, Rect};
+use poni_core::i18n::{tr, Locale};
 use poni_core::recorder::{fmt_length, Phase, Target};
 
 /// Focus's height, so this page never makes the window grow.
@@ -66,13 +67,14 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
 // ---------------------------------------------------------------- before a recording
 
 fn draw_choices(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let locale = st.locale();
     let y = area.y + ROW_Y;
     let targets_right = draw_targets(ui, st, area.x, y);
     draw_inputs(ui, st, targets_right + 16.0, area.right(), y);
 
     let ay = area.y + ACTION_Y;
     let opening = st.now < st.rec.opening_until;
-    let label = "Record";
+    let label = tr(locale, "Record", "开始录屏");
     let w = ui.pill_width(label, true, false).max(ACTION_MIN_W);
     let r = Rect::new(area.x, ay, w, PILL_REGULAR);
     if opening {
@@ -82,19 +84,27 @@ fn draw_choices(ui: &mut Ui, st: &mut AppState, area: Rect) {
     }
     let (status, color) = match &st.rec.error {
         Some((text, until)) if st.now < *until => (text.clone(), palette::ORANGE),
-        _ if opening => ("Opening the recorder\u{2026}".to_string(), palette::TEXT_DIM),
-        _ => (target_hint(st.settings.record.target).to_string(), palette::TEXT_DIM),
+        _ if opening => (tr(locale, "Opening the recorder\u{2026}", "正在打开录屏工具\u{2026}").to_string(), palette::TEXT_DIM),
+        _ => (target_hint(st.settings.record.target, locale).to_string(), palette::TEXT_DIM),
     };
     let sx = r.right() + 14.0;
     ui.c.text(&status, Rect::new(sx, ay, (area.right() - sx).max(0.0), PILL_REGULAR), &TextStyle::body().color(color));
-    foot(ui, area, "Oyenza Studio Recorder makes the video. The island stays out of it.");
+    foot(ui, area, tr(locale, "Oyenza Studio Recorder makes the video. The island stays out of it.", "由 Oyenza Studio Recorder 录制视频，灵动岛不会入画。"));
 }
 
-fn target_hint(t: Target) -> &'static str {
+fn target_label(t: Target, locale: Locale) -> &'static str {
     match t {
-        Target::Screen => "Records the screen the island is on.",
-        Target::Window => "Then click the window to record.",
-        Target::Area => "Then drag over the part to record.",
+        Target::Screen => tr(locale, "Screen", "全屏"),
+        Target::Window => tr(locale, "Window", "窗口"),
+        Target::Area => tr(locale, "Area", "区域"),
+    }
+}
+
+fn target_hint(t: Target, locale: Locale) -> &'static str {
+    match t {
+        Target::Screen => tr(locale, "Records the screen the island is on.", "录制灵动岛所在的屏幕。"),
+        Target::Window => tr(locale, "Then click the window to record.", "点击要录制的窗口即可开始。"),
+        Target::Area => tr(locale, "Then drag over the part to record.", "框选要录制的屏幕区域。"),
     }
 }
 
@@ -108,13 +118,14 @@ fn target_icon(t: Target) -> Icon {
 
 /// Screen | Window | Area, as Focus picks its phase. Returns its right edge.
 fn draw_targets(ui: &mut Ui, st: &mut AppState, x0: f32, y: f32) -> f32 {
+    let locale = st.locale();
     let label_st = TextStyle::body().weight(Weight::Semibold);
     let inner_h = ROW_H - 2.0 * SEG_INSET;
     let mut x = x0 + SEG_INSET;
     let cells: Vec<(Target, Rect)> = Target::ALL
         .into_iter()
         .map(|t| {
-            let w = (CELL_PAD + CELL_ICON + ICON_GAP + ui.c.measure(t.label(), &label_st, 200.0).0 + CELL_PAD).ceil();
+            let w = (CELL_PAD + CELL_ICON + ICON_GAP + ui.c.measure(target_label(t, locale), &label_st, 200.0).0 + CELL_PAD).ceil();
             let r = Rect::new(x, y + SEG_INSET, w, inner_h);
             x += w;
             (t, r)
@@ -143,7 +154,7 @@ fn draw_targets(ui: &mut Ui, st: &mut AppState, x0: f32, y: f32) -> f32 {
         let ix = r.x + CELL_PAD;
         ui.c.icon(target_icon(*t), Rect::new(ix, r.center().y - CELL_ICON / 2.0, CELL_ICON, CELL_ICON), color);
         let tx = ix + CELL_ICON + ICON_GAP;
-        ui.c.text(t.label(), Rect::new(tx, y, (r.right() - tx).max(0.0), ROW_H), &label_st.color(color));
+        ui.c.text(target_label(*t, locale), Rect::new(tx, y, (r.right() - tx).max(0.0), ROW_H), &label_st.color(color));
     }
     if let Some(t) = choice {
         st.settings.record.target = t;
@@ -155,8 +166,13 @@ fn draw_targets(ui: &mut Ui, st: &mut AppState, x0: f32, y: f32) -> f32 {
 /// Camera, Mic and Sound, each on or off, right-aligned in `x0..x1`; icons
 /// only when the labels don't fit.
 fn draw_inputs(ui: &mut Ui, st: &mut AppState, x0: f32, x1: f32, y: f32) {
+    let locale = st.locale();
     let rec = st.settings.record;
-    let chips = [(Icon::Camera, "Camera", rec.camera), (Icon::Mic, "Mic", rec.microphone), (Icon::Volume, "Sound", rec.system_audio)];
+    let chips = [
+        (Icon::Camera, tr(locale, "Camera", "摄像头"), rec.camera),
+        (Icon::Mic, tr(locale, "Mic", "麦克风"), rec.microphone),
+        (Icon::Volume, tr(locale, "Sound", "系统声音"), rec.system_audio),
+    ];
     let label_st = TextStyle::body().weight(Weight::Semibold);
     let full: Vec<f32> = chips.iter().map(|(_, l, _)| (CELL_PAD + CELL_ICON + ICON_GAP + ui.c.measure(l, &label_st, 200.0).0 + CELL_PAD).ceil()).collect();
     let labels = full.iter().sum::<f32>() + CHIP_GAP * 2.0 <= x1 - x0;
@@ -205,6 +221,7 @@ fn draw_inputs(ui: &mut Ui, st: &mut AppState, x0: f32, x1: f32, y: f32) {
 // ---------------------------------------------------------------- during one
 
 fn draw_recording(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let locale = st.locale();
     let phase = st.rec.phase.unwrap_or(Phase::Idle);
     let paused = phase == Phase::Paused;
     let y = area.y + ROW_Y;
@@ -222,19 +239,19 @@ fn draw_recording(ui: &mut Ui, st: &mut AppState, area: Rect) {
     ui.c.text(&time, Rect::new(area.x + TIME_X, y, 160.0, time_h), &time_st);
     let status = match phase {
         Phase::Starting => match st.settings.record.target {
-            Target::Screen => "Starting\u{2026}",
-            Target::Window => "Click the window to record",
-            Target::Area => "Drag over the part to record",
+            Target::Screen => tr(locale, "Starting\u{2026}", "正在开始\u{2026}"),
+            Target::Window => tr(locale, "Click the window to record", "请点击要录制的窗口"),
+            Target::Area => tr(locale, "Drag over the part to record", "请框选要录制的区域"),
         },
-        Phase::Recording => "Recording",
-        Phase::Paused => "Paused",
-        Phase::Stopping => "Saving\u{2026}",
+        Phase::Recording => tr(locale, "Recording", "正在录屏"),
+        Phase::Paused => tr(locale, "Paused", "已暂停"),
+        Phase::Stopping => tr(locale, "Saving\u{2026}", "正在保存\u{2026}"),
         Phase::Idle => "",
     };
     ui.c.text(status, Rect::new(area.x + TIME_X, y + time_h + 2.0, 240.0, 18.0), &TextStyle::footnote().color(palette::TEXT_DIM));
 
     // Stop on the right, Pause or Resume before it.
-    let stop = "Stop";
+    let stop = tr(locale, "Stop", "停止");
     let sw = ui.pill_width(stop, true, false).max(96.0);
     let stop_r = Rect::new(area.right() - sw, cy - PILL_REGULAR / 2.0, sw, PILL_REGULAR);
     let busy = matches!(phase, Phase::Starting | Phase::Stopping);
@@ -243,15 +260,17 @@ fn draw_recording(ui: &mut Ui, st: &mut AppState, area: Rect) {
     } else if ui.pill(wid("record.stop"), stop_r, stop, Some(Icon::Stop), PillStyle::Primary(palette::RED)).clicked {
         st.cmd(Command::RecordStop);
     }
-    let (label, icon, cmd) = if paused { ("Resume", Icon::Play, Command::RecordResume) } else { ("Pause", Icon::Pause, Command::RecordPause) };
-    let pw = ["Pause", "Resume"].iter().map(|l| ui.pill_width(l, true, false)).fold(0.0, f32::max);
+    let pause_label = tr(locale, "Pause", "暂停");
+    let resume_label = tr(locale, "Resume", "继续");
+    let (label, icon, cmd) = if paused { (resume_label, Icon::Play, Command::RecordResume) } else { (pause_label, Icon::Pause, Command::RecordPause) };
+    let pw = [pause_label, resume_label].iter().map(|l| ui.pill_width(l, true, false)).fold(0.0, f32::max);
     let pause_r = Rect::new(stop_r.x - PILL_GAP - pw, stop_r.y, pw, PILL_REGULAR);
     if busy {
         disabled_pill(ui, pause_r, label, icon);
     } else if ui.pill(wid("record.pause"), pause_r, label, Some(icon), PillStyle::Neutral).clicked {
         st.cmd(cmd);
     }
-    foot(ui, area, "Stop saves it and opens the recorder's editor. The island stays out of the video.");
+    foot(ui, area, tr(locale, "Stop saves it and opens the recorder's editor. The island stays out of the video.", "停止后将自动保存并打开编辑器，灵动岛不会入画。"));
 }
 
 fn foot(ui: &mut Ui, area: Rect, text: &str) {
@@ -303,5 +322,14 @@ mod tests {
     fn the_page_never_makes_the_window_taller() {
         let st = state();
         assert!(height(&st) <= super::super::content_height(crate::pages::PageKind::System, &st));
+    }
+
+    #[test]
+    fn bilingual_screen_recorder_targets_and_hints() {
+        assert_eq!(target_label(Target::Screen, Locale::En), "Screen");
+        assert_eq!(target_label(Target::Screen, Locale::ZhCn), "全屏");
+        assert_eq!(target_label(Target::Window, Locale::ZhCn), "窗口");
+        assert_eq!(target_label(Target::Area, Locale::ZhCn), "区域");
+        assert!(target_hint(Target::Screen, Locale::ZhCn).contains("灵动岛"));
     }
 }
