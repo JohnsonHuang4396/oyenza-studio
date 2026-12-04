@@ -585,6 +585,40 @@ impl AppState {
         }
     }
 
+    /// Formatted clock text for the island (custom pattern when `settings.clock_format` is non-empty,
+    /// otherwise standard `fmt_clock` honoring `use_24h`).
+    pub fn island_clock_text(&self) -> String {
+        let now = self.island_clock_time();
+        let pat = self.settings.clock_format.trim();
+        if pat.is_empty() {
+            poni_core::datetime::fmt_clock(&now, self.settings.use_24h)
+        } else {
+            poni_core::datetime::fmt_custom_clock(&now, pat)
+        }
+    }
+
+    /// Whether a custom clock format is active.
+    pub fn has_custom_clock_format(&self) -> bool {
+        !self.settings.clock_format.trim().is_empty()
+    }
+
+    /// Whether the active custom clock format already embeds date fields (Y/M/D).
+    pub fn island_clock_has_date(&self) -> bool {
+        let pat = self.settings.clock_format.trim();
+        !pat.is_empty() && poni_core::datetime::clock_pattern_has_date(pat)
+    }
+
+    /// Whether the active custom clock format displays seconds (`s`/`ss`) and thus requires 1-second wakes.
+    pub fn island_clock_needs_seconds(&self) -> bool {
+        let pat = self.settings.clock_format.trim();
+        !pat.is_empty() && poni_core::datetime::clock_pattern_has_seconds(pat)
+    }
+
+    /// Approximate visual character units of `island_clock_text()` for sizing the resting island.
+    pub fn island_clock_visual_units(&self) -> f32 {
+        self.island_clock_text().chars().map(|c| if c.is_ascii() { 1.0 } else { 1.8 }).sum()
+    }
+
     /// The Shelf's phone panel keeps the open island from closing, only
     /// while the Shelf is the page on screen.
     pub fn phone_holds_island(&self) -> bool {
@@ -877,5 +911,15 @@ mod tests {
             st.island_clock_time(),
             LocalDateTime { year: 2026, month: 12, day: 4, hour: 8, minute: 30, second: 0 }
         );
+
+        st.settings.clock_format = "YYYY/MM/DD HH:mm:ss".into();
+        assert_eq!(st.island_clock_text(), "2026/12/04 08:30:00");
+        assert!(st.island_clock_needs_seconds());
+        assert!(st.island_clock_has_date());
+
+        st.settings.clock_format = "MM/DD HH:mm".into();
+        assert_eq!(st.island_clock_text(), "12/04 08:30");
+        assert!(!st.island_clock_needs_seconds());
+        assert!(st.island_clock_has_date());
     }
 }

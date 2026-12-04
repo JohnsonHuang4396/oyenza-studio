@@ -48,7 +48,7 @@ use crate::oyen;
 use crate::pill;
 use crate::state::AppState;
 use crate::ui::Ui;
-use poni_core::datetime::{fmt_clock, fmt_countdown};
+use poni_core::datetime::fmt_countdown;
 use poni_core::geom::{clamp01, palette, Color, Point, Rect};
 use poni_core::peek;
 use poni_core::pomodoro::Phase;
@@ -167,7 +167,13 @@ fn ear(m: &Mode, st: &AppState) -> f32 {
     match m {
         Mode::Idle if st.settings.idle_style == IdleStyle::Eyes => PEEK_EAR,
         Mode::Idle => {
-            let clock = if st.settings.use_24h { 64.0 } else { 84.0 };
+            let clock = if st.has_custom_clock_format() {
+                (st.island_clock_visual_units() * 8.0 + 18.0).clamp(64.0, 220.0).ceil()
+            } else if st.settings.use_24h {
+                64.0
+            } else {
+                84.0
+            };
             if oyen::on(st.settings.theme) {
                 clock + 6.0
             } else {
@@ -314,8 +320,7 @@ pub fn draw_ears(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect, n: Notch)
                 }
                 oyen::peek(ui.c, &frame, left.center().x + 4.0, body.bottom() - 5.0, 22.0, body.y + 1.0);
             }
-            let now = st.island_clock_time();
-            let time = fmt_clock(&now, st.settings.use_24h);
+            let time = st.island_clock_text();
             let ts = TextStyle::body().weight(Weight::Semibold).tabular().center();
             ui.c.text(&time, right.inset(4.0, 0.0), &ts);
             true

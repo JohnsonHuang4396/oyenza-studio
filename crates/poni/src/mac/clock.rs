@@ -16,6 +16,12 @@ pub fn unix_now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
+/// Seconds remaining until the next whole wall-clock second boundary.
+pub fn secs_to_next_second() -> f64 {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    (1.0 - nanos as f64 / 1_000_000_000.0).clamp(0.01, 1.0)
+}
+
 /// `struct tm` as macOS lays it out.
 #[repr(C)]
 struct Tm {

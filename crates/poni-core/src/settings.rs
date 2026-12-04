@@ -74,6 +74,10 @@ pub struct Settings {
     /// Show Beijing Time (UTC+8) on the island clock instead of the Mac's local time zone.
     #[serde(default)]
     pub beijing_time: bool,
+    /// Optional custom format string for the island clock (e.g. `YYYY/MM/DD HH:mm:ss` or `MM/DD HH:mm`).
+    /// Empty uses the default `HH:MM` / `h:mm AM` format controlled by `use_24h`.
+    #[serde(default)]
+    pub clock_format: String,
     /// Delay before hover expands the island.
     pub hover_delay_ms: u32,
     /// Grace period after the cursor leaves before collapsing (0 = the
@@ -242,6 +246,7 @@ impl Default for Settings {
             idle_style: IdleStyle::Clock,
             use_24h: true,
             beijing_time: false,
+            clock_format: String::new(),
             hover_delay_ms: 220,
             collapse_delay_ms: 0,
             expanded_width: 620.0,

@@ -13,7 +13,7 @@ use crate::oyen;
 use crate::pages::{self, PageKind};
 use crate::state::{AppState, FpsAccess, HudKind, InlineAction, Notice};
 use crate::ui::{wid, PillStyle, Ui, PILL_SMALL};
-use poni_core::datetime::{fmt_clock, fmt_countdown};
+use poni_core::datetime::fmt_countdown;
 use poni_core::frames::fmt_fps;
 use poni_core::geom::{clamp01, palette, Color, Point, Rect};
 use poni_core::i18n::{tr, Locale};
@@ -235,7 +235,13 @@ pub fn geom(m: &Mode, st: &AppState) -> Geom {
         Mode::Idle => match st.settings.idle_style {
             // The status bar is the Pill theme's; the other themes show the clock.
             IdleStyle::Clock | IdleStyle::Status => {
-                let base = if st.settings.use_24h { 84.0 } else { 104.0 };
+                let base = if st.has_custom_clock_format() {
+                    (st.island_clock_visual_units() * 8.6 + 28.0).clamp(84.0, 320.0).ceil()
+                } else if st.settings.use_24h {
+                    84.0
+                } else {
+                    104.0
+                };
                 let badge = match clock_badge(st) {
                     Some(ClockBadge::Charging) => 22.0,
                     Some(ClockBadge::Low(_)) => 34.0,
@@ -405,8 +411,7 @@ fn draw_idle(ui: &mut Ui, st: &mut AppState, body: Rect) {
             } else {
                 body
             };
-            let now = st.island_clock_time();
-            let time = fmt_clock(&now, st.settings.use_24h);
+            let time = st.island_clock_text();
             let ts = TextStyle::body().weight(Weight::Semibold).tabular();
             let Some(badge) = clock_badge(st) else {
                 ui.c.text(&time, body, &ts.center());

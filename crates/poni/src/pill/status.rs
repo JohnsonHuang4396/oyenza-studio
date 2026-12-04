@@ -15,7 +15,7 @@ use crate::icons::Icon;
 use crate::island::Geom;
 use crate::state::AppState;
 use crate::ui::Ui;
-use poni_core::datetime::{fmt_clock, fmt_date_short_for};
+use poni_core::datetime::fmt_date_short_for;
 use poni_core::geom::{palette, Color, Rect};
 use poni_core::settings::{IdleStyle, Theme};
 use std::cell::Cell;
@@ -91,7 +91,12 @@ pub fn geom(st: &AppState) -> Option<Geom> {
 fn estimate(st: &AppState) -> f32 {
     let chars = |s: &str| s.chars().count() as f32 * 7.6;
     let now = st.island_clock_time();
-    let text = chars(&fmt_date_short_for(&now, st.locale())) + DATE_GAP + chars(&fmt_clock(&now, st.settings.use_24h));
+    let time = st.island_clock_text();
+    let text = if st.island_clock_has_date() {
+        chars(&time)
+    } else {
+        chars(&fmt_date_short_for(&now, st.locale())) + DATE_GAP + chars(&time)
+    };
     let right = if st.power.has_battery { PCT_GAP + chars("100%") + BATT_GAP + BATT_W + BATT_END } else { end_inset(H) };
     even(left_w(st, H) + text + 2.0 * CHIP_PAD + right)
 }
@@ -123,11 +128,12 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) -> bool {
     let cy = body.center().y;
     let ts = text_style();
     let now = st.island_clock_time();
-    let date = fmt_date_short_for(&now, st.locale());
-    let time = fmt_clock(&now, st.settings.use_24h);
-    let (dw, _) = ui.c.measure(&date, &ts, 400.0);
+    let time = st.island_clock_text();
+    let date = if st.island_clock_has_date() { String::new() } else { fmt_date_short_for(&now, st.locale()) };
+    let (dw, _) = if date.is_empty() { (0.0, 0.0) } else { ui.c.measure(&date, &ts, 400.0) };
     let (tw, _) = ui.c.measure(&time, &ts, 400.0);
-    let chip_w = (dw + DATE_GAP + tw + 2.0 * CHIP_PAD).ceil();
+    let content_w = if date.is_empty() { tw } else { dw + DATE_GAP + tw };
+    let chip_w = (content_w + 2.0 * CHIP_PAD).ceil();
 
     // Left: the volume, as the volume pop-up picks its glyph.
     let mut x0 = body.x + left_w(st, body.h);
@@ -174,9 +180,13 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) -> bool {
     ui.c.fill_rrect(chip, CHIP_H / 2.0, CHIP_FILL);
     // stroke_rrect keeps the stroke inside `chip` itself.
     ui.c.stroke_rrect(chip, CHIP_H / 2.0 - 0.5, CHIP_RIM, 1.0);
-    let tx = chip.x + (cw - (dw + DATE_GAP + tw)) / 2.0;
-    ui.c.text(&date, Rect::new(tx, body.y, dw + 2.0, body.h), &ts);
-    ui.c.text(&time, Rect::new(tx + dw + DATE_GAP, body.y, tw + 2.0, body.h), &ts);
+    let tx = chip.x + (cw - content_w) / 2.0;
+    if date.is_empty() {
+        ui.c.text(&time, Rect::new(tx, body.y, tw + 2.0, body.h), &ts);
+    } else {
+        ui.c.text(&date, Rect::new(tx, body.y, dw + 2.0, body.h), &ts);
+        ui.c.text(&time, Rect::new(tx + dw + DATE_GAP, body.y, tw + 2.0, body.h), &ts);
+    }
 
     // Hug what was just measured from the next frame on.
     let want = even(left_w(st, H) + chip_w + right_w);

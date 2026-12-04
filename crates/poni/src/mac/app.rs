@@ -885,6 +885,15 @@ impl App {
         if let Some(b) = self.st.rec_next_second().filter(|_| watched_rec) {
             consider(now + b + 0.005);
         }
+        // Custom clock format with seconds (e.g. YYYY/MM/DD HH:mm:ss): wake on
+        // the next whole second only while visible and showing the clock.
+        let clock_visible = matches!(self.mode, Mode::Expanded(_))
+            || (self.mode == Mode::Idle
+                && matches!(self.st.settings.idle_style, IdleStyle::Clock | IdleStyle::Status)
+                && self.st.settings.theme != Theme::Diorama);
+        if !hidden && !self.away.0 && !self.away.1 && clock_visible && self.st.island_clock_needs_seconds() {
+            consider(now + clock::secs_to_next_second() + 0.005);
+        }
         if let poni_core::pomodoro::RunState::Running { ends_at } = self.st.pomodoro.run {
             consider(ends_at + 0.005);
         }

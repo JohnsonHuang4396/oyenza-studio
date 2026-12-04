@@ -230,7 +230,8 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
             }
         }
     }
-    draw_language(ui, st, Rect::new(area.x, area.y + LANG_Y, area.w, ROW_H));
+    draw_language(ui, st, Rect::new(cols[0], area.y + LANG_Y, col_w, ROW_H));
+    draw_clock_format(ui, st, Rect::new(cols[1], area.y + LANG_Y, col_w, ROW_H));
     draw_tabs(ui, st, Rect::new(area.x, area.y + TABS_Y, area.w, ROW_H));
     draw_advanced(ui, st, Rect::new(area.x, area.y + ADVANCED_Y, area.w, ROW_H), card);
 }
@@ -241,6 +242,27 @@ fn draw_language(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let sel = LanguagePreference::ALL.iter().position(|p| *p == st.settings.language).unwrap_or(0);
     if let Some(i) = choice_row(ui, r, tr(locale, "Language", "语言"), "settings.language", &names, sel) {
         st.settings.language = LanguagePreference::ALL[i];
+        st.cmd(Command::SaveSettings);
+    }
+}
+
+fn draw_clock_format(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let locale = st.locale();
+    let label = tr(locale, "Format", "时间格式");
+    let label_st = TextStyle::body();
+    let lw = ui.c.measure(label, &label_st, 100.0).0.ceil();
+    ui.c.text(label, Rect::new(r.x, r.y, lw + 4.0, r.h), &label_st);
+    let ix = r.x + lw + 8.0;
+    let iw = (r.right() - ix).max(80.0);
+    let input_r = Rect::new(ix, r.center().y - ROW_PICKER_H / 2.0, iw, ROW_PICKER_H);
+    let placeholder = tr(locale, "YYYY/MM/DD HH:mm:ss", "YYYY/MM/DD HH:mm:ss");
+    let accent = st.accent;
+    let resp = ui.text_input_row(wid("settings.clock_format"), input_r, &mut st.settings.clock_format, placeholder, 40, accent, None);
+    if resp.changed {
+        st.cmd(Command::SaveSettings);
+    }
+    if resp.submitted {
+        ui.blur();
         st.cmd(Command::SaveSettings);
     }
 }

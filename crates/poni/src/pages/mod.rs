@@ -30,7 +30,7 @@ use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::state::AppState;
 use crate::ui::{wid, wid_n, Input, Ui};
-use poni_core::datetime::{fmt_clock, fmt_date_short_for};
+use poni_core::datetime::fmt_date_short_for;
 use poni_core::geom::{lerp, palette, Color, Point, Rect};
 use poni_core::i18n::{tr, Locale};
 
@@ -524,13 +524,13 @@ pub(crate) fn draw_header(ui: &mut Ui, st: &mut AppState, r: Rect, page: PageKin
     // large, so the header leaves it out there.
     let right = r.right() - 6.0;
     let now = st.island_clock_time();
-    let time = fmt_clock(&now, st.settings.use_24h);
+    let time = st.island_clock_text();
     let time_st = TextStyle::body().weight(Weight::Semibold).tabular().right();
-    let tw = ui.c.measure(&time, &time_st, 200.0).0;
+    let tw = ui.c.measure(&time, &time_st, 280.0).0;
     ui.c.text(&time, Rect::new(right - tw - 4.0, r.y, tw + 4.0, r.h), &time_st);
     let mut left = right - tw;
 
-    let shows_date = |p: PageKind| if p == PageKind::Today { 0.0 } else { 1.0 };
+    let shows_date = |p: PageKind| if p == PageKind::Today || st.island_clock_has_date() { 0.0 } else { 1.0 };
     let date_k = lerp(shows_date(from), shows_date(page), e);
     let date = fmt_date_short_for(&now, locale);
     let date_st = TextStyle::footnote().color(palette::TEXT_DIM).right();

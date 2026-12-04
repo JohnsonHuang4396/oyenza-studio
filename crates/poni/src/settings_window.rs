@@ -266,6 +266,7 @@ pub enum Key {
     Sounds,
     Clock24,
     BeijingTime,
+    ClockFormat,
     SystemHistory,
     IdleLook,
     HoverDelay,
@@ -493,6 +494,24 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
                     )),
                     s.beijing_time,
                 ),
+                {
+                    const PRESETS: [&str; 4] = ["", "MM/DD HH:mm", "YYYY/MM/DD HH:mm:ss", "HH:mm:ss"];
+                    let cur = s.clock_format.trim();
+                    let sel = PRESETS.iter().position(|&p| p == cur);
+                    item(
+                        Key::ClockFormat,
+                        tr(locale, "Time format", "时间格式"),
+                        Some(tr(
+                            locale,
+                            "Pick a preset or type any custom pattern in the island's Settings page",
+                            "选择预设，或在灵动岛「设置」页自由输入自定义格式",
+                        )),
+                        Ctl::Choice(
+                            vec![tr(locale, "Default", "默认"), "MM/DD HH:mm", "YYYY/MM/DD HH:mm:ss", "HH:mm:ss"],
+                            sel,
+                        ),
+                    )
+                },
             ];
             if s.system_on() {
                 rows.push(switch(
@@ -884,6 +903,13 @@ pub fn apply(st: &mut AppState, key: Key, act: Act) {
         Key::Sounds => s.sounds = !s.sounds,
         Key::Clock24 => s.use_24h = !s.use_24h,
         Key::BeijingTime => s.beijing_time = !s.beijing_time,
+        Key::ClockFormat => {
+            const PRESETS: [&str; 4] = ["", "MM/DD HH:mm", "YYYY/MM/DD HH:mm:ss", "HH:mm:ss"];
+            match act {
+                Act::Pick(i) if i < PRESETS.len() => s.clock_format = PRESETS[i].to_string(),
+                _ => return,
+            }
+        }
         Key::SystemHistory => s.system_history = !s.system_history,
         Key::IdleLook => {
             let looks = status::looks(theme);
@@ -2384,8 +2410,10 @@ mod tests {
     }
 
     fn allowed_non_cjk_in_zh(s: &str) -> bool {
-        matches!(s, "Oyen" | "English" | "Kemenag" | "Muhammadiyah (KHGT)" | "lrclib.net")
-            || s.chars().all(|c| c.is_ascii_digit() || matches!(c, ':' | '.' | ' ' | 'm' | 'g' | '+' | '−' | '-'))
+        matches!(
+            s,
+            "Oyen" | "English" | "Kemenag" | "Muhammadiyah (KHGT)" | "lrclib.net" | "MM/DD HH:mm" | "YYYY/MM/DD HH:mm:ss" | "HH:mm:ss"
+        ) || s.chars().all(|c| c.is_ascii_digit() || matches!(c, ':' | '.' | ' ' | 'm' | 'g' | '+' | '−' | '-'))
     }
 
     #[test]

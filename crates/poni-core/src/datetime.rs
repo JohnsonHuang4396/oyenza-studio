@@ -193,6 +193,127 @@ pub fn fmt_month_day_short(month: u8, day: u8, locale: Locale) -> String {
     }
 }
 
+/// Format a date/time using a custom token pattern.
+///
+/// Supported tokens (longest match first, case-sensitive):
+/// - `YYYY` (4-digit year), `YY` (2-digit year)
+/// - `MM` (01-12), `M` (1-12)
+/// - `DD` (01-31), `D` (1-31)
+/// - `HH` (00-23), `H` (0-23)
+/// - `hh` (01-12), `h` (1-12)
+/// - `mm` (00-59), `m` (0-59)
+/// - `ss` (00-59), `s` (0-59)
+/// - `A` (`AM`/`PM`), `a` (`am`/`pm`)
+///
+/// Any other characters (slashes, colons, spaces, Chinese characters, etc.) are copied verbatim.
+pub fn fmt_custom_clock(t: &LocalDateTime, pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len() + 8);
+    let mut rest = pattern;
+    let h12 = match t.hour % 12 {
+        0 => 12,
+        h => h,
+    };
+    let is_pm = t.hour >= 12;
+    while !rest.is_empty() {
+        if let Some(next) = rest.strip_prefix("YYYY") {
+            out.push_str(&format!("{:04}", t.year));
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix("YY") {
+            out.push_str(&format!("{:02}", t.year.rem_euclid(100)));
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix("MM") {
+            out.push_str(&format!("{:02}", t.month));
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix("DD") {
+            out.push_str(&format!("{:02}", t.day));
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix("HH") {
+            out.push_str(&format!("{:02}", t.hour));
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix("hh") {
+            out.push_str(&format!("{:02}", h12));
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix("mm") {
+            out.push_str(&format!("{:02}", t.minute));
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix("ss") {
+            out.push_str(&format!("{:02}", t.second));
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix('M') {
+            out.push_str(&t.month.to_string());
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix('D') {
+            out.push_str(&t.day.to_string());
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix('H') {
+            out.push_str(&t.hour.to_string());
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix('h') {
+            out.push_str(&h12.to_string());
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix('m') {
+            out.push_str(&t.minute.to_string());
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix('s') {
+            out.push_str(&t.second.to_string());
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix('A') {
+            out.push_str(if is_pm { "PM" } else { "AM" });
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix('a') {
+            out.push_str(if is_pm { "pm" } else { "am" });
+            rest = next;
+        } else {
+            let ch = rest.chars().next().unwrap();
+            out.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    out
+}
+
+/// Whether a custom clock pattern contains a seconds token (`ss` or `s`).
+pub fn clock_pattern_has_seconds(pattern: &str) -> bool {
+    let mut rest = pattern;
+    while !rest.is_empty() {
+        if let Some(next) = rest.strip_prefix("YYYY")
+            .or_else(|| rest.strip_prefix("YY"))
+            .or_else(|| rest.strip_prefix("MM"))
+            .or_else(|| rest.strip_prefix("DD"))
+            .or_else(|| rest.strip_prefix("HH"))
+            .or_else(|| rest.strip_prefix("hh"))
+            .or_else(|| rest.strip_prefix("mm"))
+        {
+            rest = next;
+        } else if rest.starts_with("ss") || rest.starts_with('s') {
+            return true;
+        } else {
+            let ch = rest.chars().next().unwrap();
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    false
+}
+
+/// Whether a custom clock pattern already includes date tokens (`YYYY`/`YY`/`MM`/`M`/`DD`/`D`).
+pub fn clock_pattern_has_date(pattern: &str) -> bool {
+    let mut rest = pattern;
+    while !rest.is_empty() {
+        if rest.starts_with("YYYY")
+            || rest.starts_with("YY")
+            || rest.starts_with("MM")
+            || rest.starts_with("DD")
+            || rest.starts_with('M')
+            || rest.starts_with('D')
+        {
+            return true;
+        }
+        let ch = rest.chars().next().unwrap();
+        rest = &rest[ch.len_utf8()..];
+    }
+    false
+}
+
 /// "19:05" or "7:05 PM"
 pub fn fmt_clock(t: &LocalDateTime, use_24h: bool) -> String {
     if use_24h {
@@ -369,5 +490,24 @@ mod tests {
             beijing_at(leap_utc),
             LocalDateTime { year: 2024, month: 2, day: 29, hour: 4, minute: 5, second: 0 }
         );
+    }
+
+    #[test]
+    fn custom_clock_format_supports_ymd_hms_and_detects_seconds_and_date() {
+        let t = LocalDateTime { year: 2026, month: 4, day: 7, hour: 19, minute: 5, second: 9 };
+        assert_eq!(fmt_custom_clock(&t, "YYYY/MM/DD HH:mm:ss"), "2026/04/07 19:05:09");
+        assert_eq!(fmt_custom_clock(&t, "MM/DD HH:mm"), "04/07 19:05");
+        assert_eq!(fmt_custom_clock(&t, "YY-M-D h:m:s A"), "26-4-7 7:5:9 PM");
+        assert_eq!(fmt_custom_clock(&t, "北京 HH:mm:ss"), "北京 19:05:09");
+        assert_eq!(fmt_custom_clock(&t, "HH:mm"), "19:05");
+
+        assert!(clock_pattern_has_seconds("YYYY/MM/DD HH:mm:ss"));
+        assert!(clock_pattern_has_seconds("HH:mm:s"));
+        assert!(!clock_pattern_has_seconds("MM/DD HH:mm"));
+        assert!(!clock_pattern_has_seconds("HH:mm"));
+
+        assert!(clock_pattern_has_date("YYYY/MM/DD HH:mm:ss"));
+        assert!(clock_pattern_has_date("MM/DD HH:mm"));
+        assert!(!clock_pattern_has_date("HH:mm:ss"));
     }
 }
