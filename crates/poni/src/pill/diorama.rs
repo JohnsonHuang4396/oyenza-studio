@@ -217,7 +217,8 @@ pub fn geom(st: &AppState) -> Option<Geom> {
 
 /// The time in the sky; Minimal is the place alone.
 fn clock(st: &AppState) -> Option<Clock> {
-    timed(st).then_some(Clock { hour: st.local.hour, minute: st.local.minute, h24: st.settings.use_24h })
+    let now = st.island_clock_time();
+    timed(st).then_some(Clock { hour: now.hour, minute: now.minute, h24: st.settings.use_24h })
 }
 
 /// Beside the time, as Classic's clock has it: a bolt while the battery

@@ -314,7 +314,8 @@ pub fn draw_ears(ui: &mut Ui, st: &mut AppState, m: &Mode, body: Rect, n: Notch)
                 }
                 oyen::peek(ui.c, &frame, left.center().x + 4.0, body.bottom() - 5.0, 22.0, body.y + 1.0);
             }
-            let time = fmt_clock(&st.local, st.settings.use_24h);
+            let now = st.island_clock_time();
+            let time = fmt_clock(&now, st.settings.use_24h);
             let ts = TextStyle::body().weight(Weight::Semibold).tabular().center();
             ui.c.text(&time, right.inset(4.0, 0.0), &ts);
             true

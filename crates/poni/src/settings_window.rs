@@ -265,6 +265,7 @@ pub enum Key {
     Autostart,
     Sounds,
     Clock24,
+    BeijingTime,
     SystemHistory,
     IdleLook,
     HoverDelay,
@@ -482,6 +483,16 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
                     s.sounds,
                 ),
                 switch(Key::Clock24, tr(locale, "24-hour clock", "24 小时制"), None, s.use_24h),
+                switch(
+                    Key::BeijingTime,
+                    tr(locale, "Beijing time (UTC+8)", "北京时间（UTC+8）"),
+                    Some(tr(
+                        locale,
+                        "Show Beijing time on the island instead of local time",
+                        "灵动岛时钟固定显示北京时间，不跟随系统时区",
+                    )),
+                    s.beijing_time,
+                ),
             ];
             if s.system_on() {
                 rows.push(switch(
@@ -872,6 +883,7 @@ pub fn apply(st: &mut AppState, key: Key, act: Act) {
         }
         Key::Sounds => s.sounds = !s.sounds,
         Key::Clock24 => s.use_24h = !s.use_24h,
+        Key::BeijingTime => s.beijing_time = !s.beijing_time,
         Key::SystemHistory => s.system_history = !s.system_history,
         Key::IdleLook => {
             let looks = status::looks(theme);

@@ -523,7 +523,8 @@ pub(crate) fn draw_header(ui: &mut Ui, st: &mut AppState, r: Rect, page: PageKin
     // every page's trailing control ends). Today already shows the date
     // large, so the header leaves it out there.
     let right = r.right() - 6.0;
-    let time = fmt_clock(&st.local, st.settings.use_24h);
+    let now = st.island_clock_time();
+    let time = fmt_clock(&now, st.settings.use_24h);
     let time_st = TextStyle::body().weight(Weight::Semibold).tabular().right();
     let tw = ui.c.measure(&time, &time_st, 200.0).0;
     ui.c.text(&time, Rect::new(right - tw - 4.0, r.y, tw + 4.0, r.h), &time_st);
@@ -531,7 +532,7 @@ pub(crate) fn draw_header(ui: &mut Ui, st: &mut AppState, r: Rect, page: PageKin
 
     let shows_date = |p: PageKind| if p == PageKind::Today { 0.0 } else { 1.0 };
     let date_k = lerp(shows_date(from), shows_date(page), e);
-    let date = fmt_date_short_for(&st.local, locale);
+    let date = fmt_date_short_for(&now, locale);
     let date_st = TextStyle::footnote().color(palette::TEXT_DIM).right();
     let dw = ui.c.measure(&date, &date_st, 200.0).0;
     let date_left = left - DATE_GAP - dw;

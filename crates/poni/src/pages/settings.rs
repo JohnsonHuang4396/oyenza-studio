@@ -94,6 +94,8 @@ enum Switch {
     Lyrics,
     Pronunciation,
     Sounds,
+    BeijingTime,
+    Clock24,
     Autostart,
 }
 
@@ -103,6 +105,8 @@ impl Switch {
             Switch::Lyrics => tr(locale, "Synced lyrics", "同步歌词"),
             Switch::Pronunciation => tr(locale, "Lyrics pronunciation", "歌词注音"),
             Switch::Sounds => tr(locale, "Sounds", "提示音"),
+            Switch::BeijingTime => tr(locale, "Beijing time (UTC+8)", "北京时间（UTC+8）"),
+            Switch::Clock24 => tr(locale, "24-hour clock", "24 小时制"),
             Switch::Autostart => tr(locale, "Start at login", "登录时启动"),
         }
     }
@@ -121,10 +125,11 @@ const LEFT: &[Row] = &[
     Row::Switch(Switch::Lyrics),
     Row::Switch(Switch::Pronunciation),
     Row::Switch(Switch::Sounds),
+    Row::Switch(Switch::BeijingTime),
 ];
 // The version took the row of the new versions' switch (Clipboard history's
 // before it), so the columns stay even.
-const RIGHT: &[Row] = &[Row::Version, Row::Fullscreen, Row::Switch(Switch::Autostart)];
+const RIGHT: &[Row] = &[Row::Version, Row::Fullscreen, Row::Switch(Switch::Autostart), Row::Switch(Switch::Clock24)];
 const COLUMNS: [&[Row]; 2] = [LEFT, RIGHT];
 /// Rows in the taller column.
 const ROWS: usize = if LEFT.len() > RIGHT.len() { LEFT.len() } else { RIGHT.len() };
@@ -337,6 +342,8 @@ fn switch_on(st: &AppState, sw: Switch) -> Option<bool> {
         Switch::Lyrics => Some(s.lyrics),
         Switch::Pronunciation => Some(s.lyrics_pronunciation),
         Switch::Sounds => Some(s.sounds),
+        Switch::BeijingTime => Some(s.beijing_time),
+        Switch::Clock24 => Some(s.use_24h),
         Switch::Autostart => st.ui.autostart,
     }
 }
@@ -347,6 +354,8 @@ fn flip(st: &mut AppState, sw: Switch, on: Option<bool>) {
         Switch::Lyrics => s.lyrics = !s.lyrics,
         Switch::Pronunciation => s.lyrics_pronunciation = !s.lyrics_pronunciation,
         Switch::Sounds => s.sounds = !s.sounds,
+        Switch::BeijingTime => s.beijing_time = !s.beijing_time,
+        Switch::Clock24 => s.use_24h = !s.use_24h,
         Switch::Autostart => {
             if let Some(on) = on {
                 st.cmd(Command::SetAutostart(!on));

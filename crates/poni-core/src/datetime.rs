@@ -58,6 +58,30 @@ pub fn civil_from_days(z: i64) -> (i32, u8, u8) {
     ((if m <= 2 { y + 1 } else { y }) as i32, m, d)
 }
 
+/// Fixed UTC+8 offset in seconds for Beijing Time (China Standard Time).
+pub const BEIJING_UTC_OFFSET_SECS: i64 = 8 * 3600;
+
+/// Wall-clock date and time for a Unix timestamp at a fixed UTC offset in seconds.
+pub fn utc_offset_at(unix: i64, offset_secs: i64) -> LocalDateTime {
+    let shifted = unix + offset_secs;
+    let days = shifted.div_euclid(86_400);
+    let secs_in_day = shifted.rem_euclid(86_400) as u32;
+    let (year, month, day) = civil_from_days(days);
+    LocalDateTime {
+        year,
+        month,
+        day,
+        hour: (secs_in_day / 3600) as u8,
+        minute: ((secs_in_day % 3600) / 60) as u8,
+        second: (secs_in_day % 60) as u8,
+    }
+}
+
+/// Wall-clock date and time in Beijing Time (UTC+8) for a Unix timestamp.
+pub fn beijing_at(unix: i64) -> LocalDateTime {
+    utc_offset_at(unix, BEIJING_UTC_OFFSET_SECS)
+}
+
 /// 0 = Sunday.
 pub fn weekday_from_days(z: i64) -> u8 {
     (if z >= -4 { (z + 4) % 7 } else { (z + 5) % 7 + 6 }) as u8
@@ -324,5 +348,26 @@ mod tests {
         assert_eq!(month_short(12, Locale::ZhCn), "12月");
         assert_eq!(month_long(12, Locale::En), "December");
         assert_eq!(month_long(12, Locale::ZhCn), "12月");
+    }
+
+    #[test]
+    fn beijing_time_converts_unix_timestamp_across_day_and_year_boundaries() {
+        // 1970-01-01 00:00:00 UTC -> 1970-01-01 08:00:00 CST (UTC+8).
+        assert_eq!(
+            beijing_at(0),
+            LocalDateTime { year: 1970, month: 1, day: 1, hour: 8, minute: 0, second: 0 }
+        );
+        // 2026-12-31 18:30:45 UTC -> 2027-01-01 02:30:45 CST (crosses day & year).
+        let dec31_utc = days_from_civil(2026, 12, 31) * 86_400 + 18 * 3600 + 30 * 60 + 45;
+        assert_eq!(
+            beijing_at(dec31_utc),
+            LocalDateTime { year: 2027, month: 1, day: 1, hour: 2, minute: 30, second: 45 }
+        );
+        // 2024-02-28 20:05:00 UTC -> 2024-02-29 04:05:00 CST (leap day).
+        let leap_utc = days_from_civil(2024, 2, 28) * 86_400 + 20 * 3600 + 5 * 60;
+        assert_eq!(
+            beijing_at(leap_utc),
+            LocalDateTime { year: 2024, month: 2, day: 29, hour: 4, minute: 5, second: 0 }
+        );
     }
 }

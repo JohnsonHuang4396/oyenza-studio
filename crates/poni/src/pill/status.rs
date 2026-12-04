@@ -90,7 +90,8 @@ pub fn geom(st: &AppState) -> Option<Geom> {
 /// stretched bar looks better than a squeezed one for its first frame).
 fn estimate(st: &AppState) -> f32 {
     let chars = |s: &str| s.chars().count() as f32 * 7.6;
-    let text = chars(&fmt_date_short_for(&st.local, st.locale())) + DATE_GAP + chars(&fmt_clock(&st.local, st.settings.use_24h));
+    let now = st.island_clock_time();
+    let text = chars(&fmt_date_short_for(&now, st.locale())) + DATE_GAP + chars(&fmt_clock(&now, st.settings.use_24h));
     let right = if st.power.has_battery { PCT_GAP + chars("100%") + BATT_GAP + BATT_W + BATT_END } else { end_inset(H) };
     even(left_w(st, H) + text + 2.0 * CHIP_PAD + right)
 }
@@ -121,8 +122,9 @@ fn text_style() -> TextStyle {
 pub fn draw(ui: &mut Ui, st: &mut AppState, body: Rect) -> bool {
     let cy = body.center().y;
     let ts = text_style();
-    let date = fmt_date_short_for(&st.local, st.locale());
-    let time = fmt_clock(&st.local, st.settings.use_24h);
+    let now = st.island_clock_time();
+    let date = fmt_date_short_for(&now, st.locale());
+    let time = fmt_clock(&now, st.settings.use_24h);
     let (dw, _) = ui.c.measure(&date, &ts, 400.0);
     let (tw, _) = ui.c.measure(&time, &ts, 400.0);
     let chip_w = (dw + DATE_GAP + tw + 2.0 * CHIP_PAD).ceil();

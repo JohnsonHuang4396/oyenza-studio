@@ -71,6 +71,9 @@ pub struct Settings {
     pub language: LanguagePreference,
     pub idle_style: IdleStyle,
     pub use_24h: bool,
+    /// Show Beijing Time (UTC+8) on the island clock instead of the Mac's local time zone.
+    #[serde(default)]
+    pub beijing_time: bool,
     /// Delay before hover expands the island.
     pub hover_delay_ms: u32,
     /// Grace period after the cursor leaves before collapsing (0 = the
@@ -238,6 +241,7 @@ impl Default for Settings {
             language: LanguagePreference::Auto,
             idle_style: IdleStyle::Clock,
             use_24h: true,
+            beijing_time: false,
             hover_delay_ms: 220,
             collapse_delay_ms: 0,
             expanded_width: 620.0,

@@ -575,6 +575,16 @@ impl AppState {
         self.settings.language.resolve(self.system_locale)
     }
 
+    /// The wall-clock time shown on the island (Beijing UTC+8 when `settings.beijing_time`
+    /// is enabled, otherwise the Mac's local wall-clock time).
+    pub fn island_clock_time(&self) -> LocalDateTime {
+        if self.settings.beijing_time {
+            poni_core::datetime::beijing_at(self.unix)
+        } else {
+            self.local
+        }
+    }
+
     /// The Shelf's phone panel keeps the open island from closing, only
     /// while the Shelf is the page on screen.
     pub fn phone_holds_island(&self) -> bool {
@@ -850,5 +860,22 @@ mod tests {
         pd.visitor = Some("iPhone".into());
         pd.ask = Some(PhoneAsk { id: 1, from: "iPhone".into(), files: vec![], total: 0 });
         assert!(st.phone_holds_island(), "a phone waits for an answer");
+    }
+
+    #[test]
+    fn island_clock_time_switches_between_local_and_beijing_utc_plus_8() {
+        let mut st = AppState::new(Settings::default(), Store::default());
+        // 2026-12-04 00:30:00 UTC == 2026-12-03 19:30:00 EST == 2026-12-04 08:30:00 CST (Beijing).
+        st.unix = poni_core::datetime::days_from_civil(2026, 12, 4) * 86_400 + 30 * 60;
+        st.local = LocalDateTime { year: 2026, month: 12, day: 3, hour: 19, minute: 30, second: 0 };
+
+        st.settings.beijing_time = false;
+        assert_eq!(st.island_clock_time(), st.local);
+
+        st.settings.beijing_time = true;
+        assert_eq!(
+            st.island_clock_time(),
+            LocalDateTime { year: 2026, month: 12, day: 4, hour: 8, minute: 30, second: 0 }
+        );
     }
 }

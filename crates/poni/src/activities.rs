@@ -405,7 +405,8 @@ fn draw_idle(ui: &mut Ui, st: &mut AppState, body: Rect) {
             } else {
                 body
             };
-            let time = fmt_clock(&st.local, st.settings.use_24h);
+            let now = st.island_clock_time();
+            let time = fmt_clock(&now, st.settings.use_24h);
             let ts = TextStyle::body().weight(Weight::Semibold).tabular();
             let Some(badge) = clock_badge(st) else {
                 ui.c.text(&time, body, &ts.center());

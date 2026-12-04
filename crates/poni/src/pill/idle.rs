@@ -110,7 +110,8 @@ fn clock_width(st: &AppState) -> f32 {
 /// "13:27" at the left end, "99%" and the battery at the right one (ref2).
 /// Without a battery the time sits alone in the middle.
 fn draw_clock(ui: &mut Ui, st: &AppState, body: Rect) {
-    let time = fmt_clock(&st.local, st.settings.use_24h);
+    let now = st.island_clock_time();
+    let time = fmt_clock(&now, st.settings.use_24h);
     let ts = TextStyle::headline().tabular().color(Color::white(1.0));
     let Some((percent, charging)) = battery_state(st) else {
         ui.c.text(&time, body, &ts.center());
